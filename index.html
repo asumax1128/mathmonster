@@ -70,9 +70,9 @@ button:disabled{opacity:.42;cursor:default}
 @keyframes up{0%{transform:translateY(12px) scale(.7)}25%{transform:translateY(-6px) scale(1.1)}100%{transform:translateY(-22px);opacity:0}}
 #log{background:#141827;border-radius:12px;height:112px;overflow-y:auto;padding:7px 11px;font-size:13px;list-style:none;color:var(--sub)}
 #log .hi{color:var(--gold)}#log .bad{color:var(--bad)}
-#btns{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
-#btns button{grid-column:span 2;min-height:46px;background:var(--panel2);border-radius:11px;font-weight:700;font-size:14px}
-#btns button:nth-child(-n+2){grid-column:span 3}
+#btns{display:grid;grid-template-columns:repeat(12,1fr);gap:7px}
+#btns button{grid-column:span 3;min-height:46px;background:var(--panel2);border-radius:11px;font-weight:700;font-size:14px}
+#btns button:nth-child(-n+2){grid-column:span 6}
 #bPause.on{background:var(--gold);color:#2b2300}
 .note{font-size:12.5px;color:var(--sub);text-align:center}
 h2{font-size:16px;margin:4px 2px 6px}
@@ -108,6 +108,14 @@ h2{font-size:16px;margin:4px 2px 6px}
 .dex>div{background:var(--panel2);border-radius:9px;padding:6px 3px;font-size:12px;min-width:0;overflow-wrap:anywhere}
 .dex .art{height:48px}.dex .hid .art{filter:brightness(0) opacity(.55)}.dex .no{color:var(--sub);font-size:11px}
 .dex .empty{background:none;border:1.5px dashed var(--line);color:var(--sub)}
+.tc{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:2px;margin:8px 0 10px}
+.tc th{padding:0;font-weight:700}.tc tr>:first-child{width:50px}.tc .chip{display:block;padding:0;line-height:24px;font-size:11.5px;letter-spacing:-.02em}
+.tc .cn{font-size:10.5px;line-height:1.25;color:var(--sub)}
+.tc td{height:36px;border-radius:7px;background:#232a40;font-size:19px;line-height:1;color:#8d97b5}
+.tc .up{background:#5a4a1e;color:var(--gold);font-weight:900}.tc .dn{background:#2f4468;color:#a9d0ff;font-weight:700}
+.lg{text-align:left;font-size:14px;list-style:none}.lg li{margin-top:4px}.lg b{display:inline-block;width:1.6em;text-align:center;font-size:17px}
+.box:has(.tc){padding:16px 10px}
+@media (max-width:379px){.box:has(.tc){padding:14px 8px}.tc tr>:first-child{width:40px}.tc .chip{font-size:10.5px}.lg{font-size:13px}.lg b{width:1.4em}}
 .seg{display:flex;gap:6px;margin:8px 0}.seg button{flex:1;min-height:50px;background:var(--panel2);border-radius:10px;font-weight:700;font-size:14px}.seg .on{background:var(--gold);color:#2b2300}
 pre{white-space:pre-wrap;text-align:left;font-size:13px}
 @media (prefers-reduced-motion:reduce){.lungeR,.lungeL,.shake,.shakeX,.evoart,.glow{animation:none}.flash{display:none}}
@@ -124,7 +132,7 @@ pre{white-space:pre-wrap;text-align:left;font-size:13px}
   <ul id="log" aria-label="戦闘ログ"></ul>
   <nav id="btns">
     <button id="bPause" data-act="pause">一時停止</button><button id="bSpeed" data-act="speed"></button>
-    <button id="bSwap" data-act="swap">入れ替え</button><button data-act="dex">図鑑</button><button data-act="conf">設定</button>
+    <button id="bSwap" data-act="swap">入れ替え</button><button data-act="dex">図鑑</button><button data-act="chart">弱点表</button><button data-act="conf">設定</button>
   </nav>
   <p class="note" id="swapNote">パーティーの入れ替えは、一時停止するとできます</p>
   <section><h2>装備一覧</h2><div id="gear"></div></section>
@@ -378,6 +386,11 @@ function testAffinity(){/* 仕様の相性表を別に書き写し、全49通り
    if(e.dmg!==w||S.battle.hp!==9999-w)err.push(`${a}→${d} ${e.dmg}≠${w}`);if(f.dmg!==v)err.push(`敵${d}→${a} ${f.dmg}≠${v}`)}
   const c=hitDmg(100,50,100,1.5).dmg;if(c!==210)err.push('相性×会心 '+c+'≠210')}finally{Math.random=real}
  return{err,n}}
+function testChart(){/* 画面に出す表そのものを読み取り、各マスの記号を実際の1行動に掛かった相性と照合する */
+ const box=document.createElement('div');box.innerHTML=chartHTML();const cols=[...box.querySelectorAll('thead th')].slice(1).map(x=>x.textContent),rows=[...box.querySelectorAll('tbody tr')],K={'◎':1.5,'△':.75,'・':1},err=[];let n=0;
+ for(const tr of rows){const a=tr.querySelector('th').textContent;[...tr.querySelectorAll('td')].forEach((td,i)=>{n++;const d=cols[i],A=MONSTERS.find(m=>m.line===a),D=MONSTERS.find(m=>m.line===d);if(!A||!D)return err.push(`見出し ${a}/${d}`);
+  const S=newState();S.mons.forEach(m=>m.sp=A.id);S.battle={sp:D.id,boss:false,hp:9999,max:9999,atk:50,def:5,turn:0,mul:1,shield:0};const k=act(S).aff;if(K[td.textContent]!==k)err.push(`${a}→${d} 表示${td.textContent} 計算×${k}`)})}
+ if(n!==49||rows.length!==7||new Set(cols).size!==7||new Set(rows.map(t=>t.querySelector('th').textContent)).size!==7)err.push('マスの数 '+n);return{n,err}}
 const median=a=>a.slice().sort((x,y)=>x-y)[Math.floor(a.length/2)];
 function testBalance(runs=60){const r=[];for(let i=0;i<runs;i++){const f=simulate(120).firstBoss;r.push(f||{deaths:99,lv:0})}return{deaths:median(r.map(x=>x.deaths)),lv:median(r.map(x=>x.lv)),inRange:r.filter(x=>x.deaths>=3&&x.deaths<=6).length,runs}}
 function runTests(){const out=[];let ok=true;
@@ -385,6 +398,7 @@ function runTests(){const out=[];let ok=true;
  try{const s=simulate(200),g=s.deaths>0&&s.restarts===s.deaths&&!s.blocked;ok=ok&&g;out.push(`(b) シミュレーション ${s.clear}階分：${g?'OK':'NG'}\n　死亡 ${s.deaths}回／再出発 ${s.restarts}回／最高 ${s.best}階／階層主撃破 ${s.bossKills}回\n　最初の階層主撃破まで：死亡 ${s.firstBoss?s.firstBoss.deaths+'回・平均Lv'+s.firstBoss.lv:'未撃破'}\n　仲間 ${s.mons}匹／Lv ${s.lv.join('・')}／到達階 ${s.reach.join(',')}`)}catch(e){ok=false;out.push('(b) NG エラー: '+e.message)}
  const f=testAffinity();ok=ok&&!f.err.length;out.push(`(c) 属性相性 49通り（×1.5が${f.n[1.5]}・×0.75が${f.n[.75]}・×1が${f.n[1]}）味方と敵の両方：${f.err.length?'NG\n'+f.err.join('\n'):'OK'}`);
  try{const b=testBalance(),g=b.deaths>=3&&b.deaths<=6;ok=ok&&g;out.push(`(d) 難しさ ${b.runs}回試行：${g?'OK':'NG'}\n　最初の階層主撃破まで 死亡の中央値 ${b.deaths}回（3〜6回に入ったのは ${b.inRange}/${b.runs}）／撃破時の平均Lv 中央値 ${b.lv}`)}catch(e){ok=false;out.push('(d) NG エラー: '+e.message)}
+ const c=testChart();ok=ok&&!c.err.length;out.push(`(e) 弱点表の表示 ${c.n}マス：${c.err.length?'NG\n'+c.err.join('\n'):'OK（すべて相性計算と一致）'}`);
  document.title=(ok?'✅ TEST OK':'❌ TEST NG')+'｜無限迷宮ドリル';console.log(document.title+'\n'+out.join('\n'));window.TEST_RESULT={ok,out};
  document.getElementById('app').innerHTML=`<h1 style="font-size:22px">${ok?'テスト OK':'テスト NG'}</h1><pre></pre>`;document.querySelector('pre').textContent=out.join('\n\n')}
 
@@ -498,12 +512,16 @@ function swapView(){const row=(m,k,s)=>{const x=stats(S,m);return`<button class=
 function trySwap(){if(selA&&selB){log(`${M[mon(S,selA).sp].name}と ${M[mon(S,selB).sp].name}を 入れ替えた`);swap(S,selA,selB);selA=selB=null;save();render()}swapView()}
 function dexView(){let h='';for(let n=1;n<=DEX_SIZE;n++){const b=MONSTERS.find(m=>m.no===n),no=`<div class="no">No.${String(n).padStart(3,'0')}</div>`;h+=!b?`<div class="empty">${no}？？？<br>未追加</div>`:S.dex[b.id]?`<div>${no}${art(b.id)}${b.name}</div>`:`<div class="hid">${no}${art(b.id)}？？？</div>`}
  openU(`<h3>図鑑　${Object.keys(S.dex).length} / ${DEX_SIZE}</h3><div class="dex">${h}</div>`)}
+/* 弱点表。相性計算と同じ affinity() からその場で作る（表専用のデータは持たない） */
+const MARK=k=>k>1?'◎':k<1?'△':'・',kTxt=k=>'×'+(Number.isInteger(k)?k.toFixed(1):k);
+function chartHTML(){const L=Object.keys(STRONG);return`<table class="tc"><thead><tr><th class="cn">攻撃↓<br>相手→</th>${L.map(d=>`<th scope="col">${chip(d)}</th>`).join('')}</tr></thead><tbody>${L.map(a=>`<tr><th scope="row">${chip(a)}</th>${L.map(d=>{const k=affinity(a,d);return`<td class="${k>1?'up':k<1?'dn':''}" aria-label="${a}から${d}へ ${kTxt(k)}">${MARK(k)}</td>`}).join('')}</tr>`).join('')}</tbody></table>`}
+function chartView(){openU(`<h3>弱点表</h3><p class="note">たて：攻撃する側　よこ：相手</p>${chartHTML()}<ul class="lg"><li><b class="val">${MARK(CFG.affUp)}</b>＝ ダメージ ${kTxt(CFG.affUp)}「こうか ばつぐん！」</li><li><b>${MARK(CFG.affDown)}</b>＝ ${kTxt(CFG.affDown)}「いまひとつ」</li><li><b>${MARK(1)}</b>＝ ${kTxt(1)}</li></ul><p class="note">敵の攻撃にも 同じ表が 効きます</p>`)}
 function confView(sure){const wrong=ACTIVE.filter(t=>(S.drill[t.id]||{}).rev>0);openU(`<h3>設定</h3><p>ドリルの コース</p><div class="seg">${Object.keys(COURSE).map(c=>`<button data-act="course" data-id="${c}" class="${S.course===c?'on':''}">${c} ${COURSE[c]}</button>`).join('')}</div><p class="note">A：小1〜2　B：小3〜4　C：小5〜6<br>いつでも 変えられます（つぎの問題から）</p><p class="note">ふくしゅう中：${wrong.length?wrong.map(t=>t.name).join('、'):'なし'}</p>${sure?'<p class="m">仲間も 装備も すべて 消えます。もとに もどせません</p><button class="big d" data-act="reset2">すべて 消して はじめから</button>':'<button class="big d" data-act="reset">データをリセット</button>'}`)}
 function itemView(id){const i=item(S,id);if(!i)return closeU();const o=owner(S,id);openU(`<h3>${itemTxt(i)}</h3><p class="val">${valTxt(i)}</p><p class="note">${o?M[o.sp].name+'が 装備中':'だれも 装備していません'}</p>${team(S).filter(m=>m!==o).map(m=>`<button class="pick" data-act="wear" data-id="${id}" data-m="${m.uid}">${art(m.sp)}<span><b>${M[m.sp].name}に つける</b><small>いま：${item(S,m.eq[i.slot])?itemTxt(item(S,m.eq[i.slot])):'なし'}</small>${diffTxt(m,i)}</span></button>`).join('')}${o?`<button class="big s" data-act="off" data-id="${id}">はずす</button>`:`<button class="big d" data-act="junk" data-id="${id}">捨てる</button>`}`)}
 const ACT={
  pause(){paused=!paused;render()},speed(){S.speed=CFG.speeds[(CFG.speeds.indexOf(S.speed)+1)%CFG.speeds.length];save();render()},
  swap(){if(paused||$('sys').classList.contains('on')){selA=selB=null;swapView()}},
- sa(d){selA=+d.id;trySwap()},sb(d){selB=+d.id;trySwap()},dex:dexView,conf(){confView()},close:closeU,
+ sa(d){selA=+d.id;trySwap()},sb(d){selB=+d.id;trySwap()},dex:dexView,chart:chartView,conf(){confView()},close:closeU,
  course(d){S.course=d.id;save();confView()},reset(){confView(true)},reset2(){locked=true;localStorage.removeItem(CFG.saveKey);location.reload()},
  item(d){itemView(+d.id)},wear(d){equip(S,mon(S,+d.m),+d.id);save();render();closeU()},off(d){unequip(S,+d.id);save();render();closeU()},
  junk(d){S.items=S.items.filter(i=>i.id!==+d.id);save();render();closeU()}};
