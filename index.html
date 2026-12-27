@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>無限迷宮ドリル（仮）</title>
+<style>
+:root{--bg:#1d2233;--panel:#2a3148;--panel2:#364060;--line:#4a5679;--ink:#f6f3e8;--sub:#b9c1d9;--gold:#ffcf56;--good:#6fdc9a;--bad:#ff8a80;--accent:#ff9d4d}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{font-family:"Hiragino Maru Gothic ProN","BIZ UDPGothic","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);line-height:1.5;font-size:15px}
+#app{max-width:560px;margin:0 auto;padding:10px 10px 40px;display:flex;flex-direction:column;gap:10px}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.42;cursor:default}
+#top{display:flex;justify-content:space-between;align-items:baseline;padding:2px 4px}
+#top b{font-size:26px;color:var(--gold);font-variant-numeric:tabular-nums}
+#top span{color:var(--sub);font-size:14px}#top span i{font-style:normal;color:var(--ink);font-weight:700;font-size:17px}
+#party{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.card{background:var(--panel);border-radius:12px;padding:8px;text-align:center;min-width:0}
+.card.down{opacity:.55}
+.card .art{height:58px}
+.card .nm{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .lv{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+.bar{height:9px;background:#141827;border-radius:5px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--good);border-radius:5px;transition:width .2s}
+.bar.mid>i{background:var(--gold)}.bar.low>i{background:var(--bad)}
+.eq{display:block;width:100%;margin-top:5px;background:var(--panel2);border-radius:7px;font-size:11.5px;padding:4px 5px;text-align:left;min-height:42px;line-height:1.35;overflow-wrap:anywhere}
+.eq small{color:var(--gold);font-size:11.5px}.eq.none{color:var(--sub)}
+.art{display:flex;align-items:flex-end;justify-content:center}
+.art svg,.art img{height:100%;max-width:100%;object-fit:contain;display:block}
+#stage{position:relative;height:236px;border-radius:14px;overflow:hidden;background:linear-gradient(#3a3f63 0 58%,#59506a 58% 60%,#6d6078 60%)}
+#stage.boss{background:linear-gradient(#5b2f4b 0 58%,#7a4152 58% 60%,#8a5260 60%)}
+.unit{position:absolute;width:74px;text-align:center}
+.unit .art{height:62px}
+.unit .bar{height:7px;margin:0 6px 2px}
+.unit.dead .art{opacity:.25;transform:rotate(-80deg) translateX(-12px)}
+#u0{left:23%;top:44px}#u1{left:5%;top:90px}#u2{left:25%;top:150px}
+#foe{right:6%;top:52px;width:132px}#foe .art{height:122px}#foe.dead .art{opacity:0;transform:translateY(30px);transition:.3s}
+#foe .bar{height:10px;margin:2px 0 4px}#foe .nm{font-size:13px;font-weight:700;text-shadow:0 1px 3px #0008}
+#skill{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:#141827d9;padding:3px 14px;border-radius:14px;font-size:14px;white-space:nowrap;opacity:0;transition:opacity .12s}
+#skill.on{opacity:1}
+#buff{position:absolute;right:8px;bottom:6px;font-size:12px;color:var(--gold);font-weight:700;text-shadow:0 1px 3px #000}
+.lungeR{animation:lr var(--t,.35s) ease-in-out}.lungeL{animation:ll var(--t,.35s) ease-in-out}.shake{animation:sh var(--t,.3s) linear}
+@keyframes lr{45%{transform:translateX(56px) rotate(6deg)}}
+@keyframes ll{45%{transform:translateX(-64px) rotate(-5deg)}}
+@keyframes sh{0%,100%{transform:none}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.dmg{position:absolute;left:0;right:0;top:12px;z-index:5;font-weight:900;font-size:24px;color:#fff;-webkit-text-stroke:5px #20263b;paint-order:stroke fill;animation:up .7s ease-out forwards;pointer-events:none;white-space:nowrap}
+#foe .dmg{top:52px}
+.dmg.crit{color:var(--gold);font-size:30px}.dmg.hurt{color:#ffb4ab}
+@keyframes up{0%{transform:translateY(12px) scale(.7)}25%{transform:translateY(-6px) scale(1.1)}100%{transform:translateY(-22px);opacity:0}}
+#log{background:#141827;border-radius:12px;height:112px;overflow-y:auto;padding:7px 11px;font-size:13px;list-style:none;color:var(--sub)}
+#log .hi{color:var(--gold)}#log .bad{color:var(--bad)}
+#btns{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+#btns button{grid-column:span 2;min-height:46px;background:var(--panel2);border-radius:11px;font-weight:700;font-size:14px}
+#btns button:nth-child(-n+2){grid-column:span 3}
+#bPause.on{background:var(--gold);color:#2b2300}
+.note{font-size:12.5px;color:var(--sub);text-align:center}
+h2{font-size:16px;margin:4px 2px 6px}
+#gear{display:flex;flex-direction:column;gap:6px}
+.item{background:var(--panel);border-radius:10px;padding:8px 11px;text-align:left;width:100%;display:block}
+.item .r{display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:14px}
+.item .o{font-size:12.5px;color:var(--sub)}
+.p{color:var(--good)}.m{color:var(--bad)}.val{color:var(--gold);white-space:nowrap}
+.layer{position:fixed;inset:0;background:#0b0e1acc;display:none;align-items:center;justify-content:center;padding:14px;z-index:20}
+#usr{z-index:30}.layer.on{display:flex}
+.box{background:var(--panel);border-radius:18px;padding:18px 16px;width:100%;max-width:500px;max-height:calc(100dvh - 28px);overflow-y:auto;text-align:center}
+.box h3{font-size:20px;margin-bottom:8px}
+.box p{margin:6px 0}
+.big{display:block;width:100%;min-height:50px;border-radius:12px;background:var(--accent);color:#2b1500;font-weight:800;margin-top:9px;padding:9px 12px;font-size:16px}
+.big.s{background:var(--panel2);color:var(--ink)}.big.d{background:#8d3b3b;color:#fff}
+.pick{display:flex;align-items:center;gap:10px;width:100%;background:var(--panel2);border-radius:12px;padding:8px 11px;margin-top:8px;text-align:left}
+.pick .art{width:52px;height:48px;flex:none}.pick>span{flex:1;min-width:0}.pick small{display:block;font-size:12.5px;color:var(--sub)}
+.pick.sel{outline:3px solid var(--gold)}
+.timer{height:10px;background:#141827;border-radius:5px;overflow:hidden;margin:8px 0}.timer i{display:block;height:100%;background:var(--gold)}
+.q{font-size:25px;font-weight:700;min-height:92px;display:flex;align-items:center;justify-content:center;flex-direction:column;line-height:1.5;padding:6px 0}
+.q small{font-size:16px;font-weight:400}
+.ch{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ch button{min-height:70px;border-radius:14px;background:#f6f3e8;color:#20263b;font-weight:800;font-size:22px;padding:6px}
+.ch button.ok{background:var(--good)}.ch button.ng{background:var(--bad)}
+.ch button:disabled{opacity:1}
+.fb{min-height:30px;font-weight:800;font-size:18px;margin-top:8px}
+.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.2;margin:0 .18em}
+.fr i{font-style:normal;padding:0 .2em}.fr i+i{border-top:2.5px solid currentColor}
+.tb{border-collapse:collapse;font-size:20px;margin-top:6px}.tb td{border:1.5px solid var(--sub);padding:3px 15px}
+.evo{font-size:26px;font-weight:900;color:var(--gold)}
+.evoart{height:170px;animation:pop .8s cubic-bezier(.2,1.6,.4,1)}@keyframes pop{0%{transform:scale(.2);filter:brightness(5)}}
+.dex{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:7px;margin-top:8px}
+.dex>div{background:var(--panel2);border-radius:9px;padding:6px 3px;font-size:12px;min-width:0;overflow-wrap:anywhere}
+.dex .art{height:48px}.dex .hid .art{filter:brightness(0) opacity(.55)}.dex .no{color:var(--sub);font-size:11px}
+.dex .empty{background:none;border:1.5px dashed var(--line);color:var(--sub)}
+.seg{display:flex;gap:6px;margin:8px 0}.seg button{flex:1;min-height:50px;background:var(--panel2);border-radius:10px;font-weight:700;font-size:14px}.seg .on{background:var(--gold);color:#2b2300}
+pre{white-space:pre-wrap;text-align:left;font-size:13px}
+@media (prefers-reduced-motion:reduce){.lungeR,.lungeL,.shake,.evoart{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top"><b id="tF"></b><span>最高 <i id="tB"></i> 階</span><span>死亡 <i id="tD"></i> 回</span></header>
+  <section id="party" aria-label="パーティー"></section>
+  <section id="stage" aria-label="戦闘">
+    <div class="unit" id="u0"></div><div class="unit" id="u1"></div><div class="unit" id="u2"></div><div class="unit" id="foe"></div>
+    <div id="skill"></div><div id="buff"></div>
+  </section>
+  <ul id="log" aria-label="戦闘ログ"></ul>
+  <nav id="btns">
+    <button id="bPause" data-act="pause">一時停止</button><button id="bSpeed" data-act="speed"></button>
+    <button id="bSwap" data-act="swap">入れ替え</button><button data-act="dex">図鑑</button><button data-act="conf">設定</button>
+  </nav>
+  <p class="note" id="swapNote">パーティーの入れ替えは、一時停止するとできます</p>
+  <section><h2>装備一覧</h2><div id="gear"></div></section>
+</div>
+<div class="layer" id="sys" role="dialog" aria-modal="true"></div>
+<div class="layer" id="usr" role="dialog" aria-modal="true"></div>
+<script>
+'use strict';
+/* =====================================================================
+   1. モンスターマスタ ── 追加・差し替えはここだけ
+   img に画像パス（例 'img/001.png'）を入れ、読み込めたら仮絵から切り替わる。
+   能力は「系統の種族値」。第2段階×1.35・第3段階×1.8 は計算側で掛けるので、
+   同じ系統には同じ値を入れる。スターター以外はすべて自動で敵として登場する。
+   ===================================================================== */
+const MONSTERS=[
+ {id:'hibana', no:1, name:'ヒバナ',  line:'ほのお',stage:1,evolvesTo:'hinoko',  evolveLv:12,baseHp:70,baseAtk:22,baseDef:8, color:'#f2703f',img:''},
+ {id:'hinoko', no:2, name:'ヒノコ',  line:'ほのお',stage:2,evolvesTo:'bakuen',  evolveLv:24,baseHp:70,baseAtk:22,baseDef:8, color:'#e9532f',img:''},
+ {id:'bakuen', no:3, name:'バクエン',line:'ほのお',stage:3,evolvesTo:null,      evolveLv:null,baseHp:70,baseAtk:22,baseDef:8, color:'#d23a24',img:''},
+ {id:'shizuku',no:4, name:'シズク',  line:'みず',  stage:1,evolvesTo:'namima',  evolveLv:12,baseHp:85,baseAtk:18,baseDef:9, color:'#4fa9ee',img:''},
+ {id:'namima', no:5, name:'ナミマ',  line:'みず',  stage:2,evolvesTo:'taikairo',evolveLv:24,baseHp:85,baseAtk:18,baseDef:9, color:'#358be0',img:''},
+ {id:'taikairo',no:6,name:'タイカイロ',line:'みず',stage:3,evolvesTo:null,      evolveLv:null,baseHp:85,baseAtk:18,baseDef:9, color:'#2a6cc9',img:''},
+ {id:'futaba', no:7, name:'フタバン',line:'くさ',  stage:1,evolvesTo:'wakagi',  evolveLv:12,baseHp:78,baseAtk:19,baseDef:11,color:'#7cc85a',img:''},
+ {id:'wakagi', no:8, name:'ワカギン',line:'くさ',  stage:2,evolvesTo:'taijuou', evolveLv:24,baseHp:78,baseAtk:19,baseDef:11,color:'#55ad48',img:''},
+ {id:'taijuou',no:9, name:'タイジュオウ',line:'くさ',stage:3,evolvesTo:null,    evolveLv:null,baseHp:78,baseAtk:19,baseDef:11,color:'#3a8f43',img:''},
+ {id:'koroishi',no:10,name:'コロイシ',line:'いわ', stage:1,evolvesTo:'gantetsu',evolveLv:12,baseHp:88,baseAtk:17,baseDef:12,color:'#b59a78',img:''},
+ {id:'gantetsu',no:11,name:'ガンテツン',line:'いわ',stage:2,evolvesTo:null,     evolveLv:null,baseHp:88,baseAtk:17,baseDef:12,color:'#96795a',img:''},
+ {id:'pikamushi',no:12,name:'ビリムシ',line:'でんき',stage:1,evolvesTo:'raiko', evolveLv:12,baseHp:62,baseAtk:23,baseDef:7, color:'#f0c93c',img:''},
+ {id:'raiko',  no:13,name:'ライコガネ',line:'でんき',stage:2,evolvesTo:null,    evolveLv:null,baseHp:62,baseAtk:23,baseDef:7, color:'#dba91f',img:''},
+ {id:'kagebon',no:14,name:'カゲボン',line:'かげ',  stage:1,evolvesTo:null,      evolveLv:null,baseHp:72,baseAtk:21,baseDef:8, color:'#8d74cf',img:''},
+ {id:'mokumo', no:15,name:'モクモン',line:'くも',  stage:1,evolvesTo:null,      evolveLv:null,baseHp:95,baseAtk:16,baseDef:8, color:'#9fb6cc',img:''}
+];
+const STARTERS=['hibana','shizuku','futaba'];
+const SKILLS={'ほのお':['ひのこアタック','かえんタックル'],'みず':['みずでっぽう','おおなみ'],'くさ':['はっぱカッター','つるのムチ'],'いわ':['いわころがし','ずつき'],'でんき':['ビリビリ','いなずまキック'],'かげ':['かげうち','おどろかす'],'くも':['もくもくアタック','つむじかぜ']};
+const DEX_SIZE=100;
+
+/* 調整用の数値 */
+const CFG={floorPow:1.18,bossEvery:10,bossHp:3,bossAtk:1.3,stageMul:[0,1,1.35,1.8],grow:.08,
+ xpNeed:l=>Math.round(20*Math.pow(l,1.5)),xpGain:f=>36+20*f,bossXp:3,dupXp:.5,
+ drop:.45,join:.18,bless:.08,blessMax:10,plus:.08,baseCrit:10,critCap:80,rest:.3,shield:.2,stage2Floor:8,
+ item:{atk:f=>4+2.2*f,hp:f=>12+7*f,def:f=>2+1.2*f,crit:f=>Math.min(4+.5*f,20)},
+ actMs:700,limitSec:20,course:{A:1,B:1.1,C:1.2},saveKey:'mugenDrillSaveV1'};
+
+/* 2. 小道具 */
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),pick=a=>a[Math.floor(Math.random()*a.length)],chance=p=>Math.random()<p;
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=rnd(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
+const M=Object.fromEntries(MONSTERS.map(m=>[m.id,m]));
+const starterLines=new Set(STARTERS.map(i=>M[i].line)),WILD=MONSTERS.filter(m=>!starterLines.has(m.line));
+const gcd=(a,b)=>b?gcd(b,a%b):Math.abs(a),lcm=(a,b)=>a*b/gcd(a,b),r6=x=>Math.round(x*1e6)/1e6;
+
+/* =====================================================================
+   3. 算数ドリル（SPEC §6）
+   gen() は {q:問題HTML, a:正解, w:[よくあるミスの答え…], u:単位} を返す。
+   誤答は w からだけ採用する（乱数で埋めない）。3つ揃わない問題は作り直す。
+   値は 数値 / F(分子,分母) / R(比) / 文字列
+   ===================================================================== */
+const F=(n,d)=>({n,d}),R=(n,d)=>({n,d,ratio:1});
+const red=(n,d)=>{const g=gcd(n,d);return F(n/g,d/g)};
+const frH=(n,d)=>`<span class="fr"><i>${n}</i><i>${d}</i></span>`;
+const num=x=>r6(x).toLocaleString('en-US',{maximumFractionDigits:6});
+const show=(v,u='')=>typeof v==='string'?v:typeof v==='number'?num(v)+u:v.ratio?`${v.n} : ${v.d}`:v.d===1?String(v.n):frH(v.n,v.d);
+const keyOf=v=>typeof v==='string'?'s'+v:'n'+r6(typeof v==='number'?v:v.n/v.d);
+const valid=v=>typeof v==='string'?true:typeof v==='number'?isFinite(v)&&v>0&&Math.abs(v*1000-Math.round(v*1000))<1e-6:Number.isInteger(v.n)&&Number.isInteger(v.d)&&v.n>0&&v.d>0;
+const swapD=n=>Number(String(n).split('').reverse().join(''));
+const jikan=(h,m)=>`${(h+11)%12+1}時${m?m+'分':''}`;
+function clockSVG(h,m){
+ const hand=(deg,len,w,c)=>{const t=(deg-90)*Math.PI/180;return `<line x1="80" y1="80" x2="${(80+len*Math.cos(t)).toFixed(1)}" y2="${(80+len*Math.sin(t)).toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`};
+ let s='';for(let i=0;i<60;i++){const t=i*6*Math.PI/180,r=i%5?70:66;s+=`<line x1="${(80+r*Math.sin(t)).toFixed(1)}" y1="${(80-r*Math.cos(t)).toFixed(1)}" x2="${(80+74*Math.sin(t)).toFixed(1)}" y2="${(80-74*Math.cos(t)).toFixed(1)}" stroke="#20263b" stroke-width="${i%5?1:2.5}"/>`}
+ for(let i=1;i<=12;i++){const t=i*30*Math.PI/180;s+=`<text x="${(80+55*Math.sin(t)).toFixed(1)}" y="${(80-55*Math.cos(t)+5.5).toFixed(1)}" text-anchor="middle" font-size="15" font-weight="700" fill="#20263b">${i}</text>`}
+ return `<svg viewBox="0 0 160 160" width="170" height="170" role="img" aria-label="時計"><circle cx="80" cy="80" r="77" fill="#fff" stroke="#20263b" stroke-width="4"/>${s}${hand(h%12*30+m/2,34,7,'#d23a24')}${hand(m*6,60,4,'#2a6cc9')}<circle cx="80" cy="80" r="5" fill="#20263b"/></svg>`}
+const TYPES=[
+ {id:'A1',name:'たし算',gen(){const a=rnd(1,9),b=rnd(1,9),s=a+b;return{q:`${a} + ${b} = ?`,a:s,w:[s-10,a*b,s+1,s-1]}}},
+ {id:'A2',name:'ひき算',gen(){if(chance(.3)){const a=rnd(5,10),b=rnd(1,a-1);return{q:`${a} − ${b} = ?`,a:a-b,w:[a+b,a-b+1,a-b-1]}}
+   const a=rnd(11,18),b=rnd(a-9,9);return{q:`${a} − ${b} = ?`,a:a-b,w:[b-(a-10),a-b+10,a-b+1,a-b-1]}}},
+ {id:'A3',name:'九九',gen(){const a=chance(.5)?rnd(2,5):rnd(2,9),b=rnd(2,9);return{q:`${a} × ${b} = ?`,a:a*b,w:shuffle([(a+1)*b,(a-1)*b,a*(b+1),a*(b-1)])}}},
+ {id:'A4',name:'数の大小・あといくつ',gen(){if(chance(.5)){const a=rnd(3,9),b=rnd(1,a-1);return{q:'いちばん 大きい 数は？',a:10*a+b,w:[10*b+a,10*(a-1)+9,10*(a-1)+b]}}
+   const n=rnd(11,89),x=100-n;return{q:`${n} は あと いくつで 100？`,a:x,w:[x+10,swapD(x),x-10]}}},
+ {id:'A5',name:'時計',gen(){const h=rnd(1,12),n=h%12+1,p=(h+10)%12+1,half=chance(.5);
+   return{q:clockSVG(h,half?30:0)+'<small>なんじ ですか？</small>',a:h+'じ'+(half?'はん':''),w:half?['6じ',n+'じはん',h+'じ','6じはん',n+'じ']:['12じ',h+'じはん',p+'じ',p+'じはん']}}},
+ {id:'A6',name:'長さ・かさ',gen(){const [b,s,k]=pick([['m','cm',100],['cm','mm',10],['L','mL',1000],['L','dL',10]]),n=rnd(2,9),o={10:[100,1000,1],100:[10,1000,1],1000:[100,10,1]}[k];
+   if(chance(.3))return{q:`${n*k}${s} は なん${b}？`,a:n,u:b,w:[n*10,n*100,n*k]};
+   if(k===100&&chance(.5)){const c=rnd(1,9)*5;return{q:`${n}m ${c}cm は なんcm？`,a:n*100+c,u:'cm',w:[n*10+c,n*1000+c,n+c]}}
+   return{q:`${n}${b} は なん${s}？`,a:n*k,u:s,w:o.map(x=>n*x)}}},
+ {id:'A7',name:'形の数え方',gen:null},
+ {id:'A8',name:'虫食い算',gen(){const x=rnd(2,9),b=rnd(2,9);
+   if(chance(.7)){const c=x+b;return{q:chance(.5)?`□ + ${b} = ${c}`:`${b} + □ = ${c}`,a:x,w:[c+b,x+1,x-1]}}
+   return{q:`□ − ${b} = ${x}`,a:x+b,w:[Math.abs(x-b),x+b+1,x+b-1]}}},
+ {id:'B1',name:'かけ算',gen(){const t=rnd(1,4),o=rnd(2,9),b=rnd(2,6),k=chance(.3)?10:1,p=(10*t+o)*b,noC=t*b*10+o*b%10;return{q:`${(10*t+o)*k} × ${b} = ?`,a:p*k,w:[noC*k,(10*t+o*b)*k,p*k*10,p*k/10]}}},
+ {id:'B2',name:'わり算',gen(){const b=rnd(3,9),q=rnd(2,9);if(chance(.35))return{q:`${b*q} ÷ ${b} = ?`,a:q,w:[q+1,q-1,b*q-b]};
+   const r=rnd(1,b-1),s=(q,r)=>`${q} あまり ${r}`;return{q:`${b*q+r} ÷ ${b} = ?`,a:s(q,r),w:[s(q-1,r+b),s(q+1,r),s(q,b-r),s(q+1,b-r)]}}},
+ {id:'B3',name:'小数',gen(){if(chance(.3)){const i=rnd(1,8),d=rnd(2,8);return{q:'いちばん 大きい 数は？',a:r6(i+d/10),w:[r6(i+(d-1)/10+.09),r6(i+.09),r6(i-1+.99)]}}
+   const a=rnd(12,59),b=chance(.3)?rnd(1,4)*10:rnd(2,39);
+   if(chance(.5)||b>=a){const s=a+b;return{q:`${a/10} + ${b/10} = ?`,a:s/10,w:[r6(a/10+b/100),s,s/100,a%10+b%10>=10?s/10-1:0]}}
+   const s=a-b;return{q:`${a/10} − ${b/10} = ?`,a:s/10,w:[r6(a/10-b/100),s,s/100,a%10<b%10?s/10+1:0]}}},
+ {id:'B4',name:'分数（同じ分母）',gen(){const d=rnd(5,9);if(chance(.25)){const n=rnd(3,d-1);return{q:'いちばん 大きい 分数は？',a:F(n,d),w:[F(n,d+2),F(n-1,d),F(n-2,d)]}}
+   if(chance(.55)){const a=rnd(1,d-2),b=rnd(1,d-1-a);return{q:`<span>${frH(a,d)} + ${frH(b,d)} = ?</span>`,a:F(a+b,d),w:[F(a+b,2*d),F(a*b,d),F(a+b+1,d)]}}
+   const a=rnd(3,d-1),b=rnd(1,a-1);return{q:`<span>${frH(a,d)} − ${frH(b,d)} = ?</span>`,a:F(a-b,d),w:[F(a-b,2*d),F(a+b,d),F(a-b+1,d)]}}},
+ {id:'B5',name:'時刻と時間',gen(){const h=rnd(1,10),k=rnd(1,3);
+   if(k===1){const m1=rnd(7,11)*5,m2=rnd(1,6)*5,x=60-m1+m2;return{q:`${h}時${m1}分 から<br>${h+1}時${m2}分 まで 何分？`,a:x,u:'分',w:[100+m2-m1,x+60,60-m1,m2]}}
+   if(k===2){const m=rnd(1,11)*5,g=rnd(1,3);return{q:`${g}時間${m}分 は 何分？`,a:g*60+m,u:'分',w:[g*100+m,g*10+m,g*60+m+(m>=30?-30:30)]}}
+   const m=rnd(6,11)*5,p=rnd(13-m/5,11)*5,e=m+p-60;return{q:`${h}時${m}分の ${p}分後は？`,a:jikan(h+1,e),w:[jikan(h,e),jikan(h+1,m),m+p>=100?jikan(h+1,m+p-100):jikan(h+2,e),jikan(h+2,e)]}}},
+ {id:'B6',name:'面積',gen(){if(chance(.3)){const n=rnd(2,9);return chance(.5)?{q:`${n}m² は 何cm²？`,a:n*10000,u:'cm²',w:[n*100,n*1000,n*10]}:{q:`${n*10000}cm² は 何m²？`,a:n,u:'m²',w:[n*100,n*10,n*1000]}}
+   const a=rnd(3,9),b=rnd(2,9);return{q:`たて ${a}cm、よこ ${b}cm の<br>長方形の 面積は？`,a:a*b,u:'cm²',w:[2*(a+b),a+b,a*a,b*b]}}},
+ {id:'B7',name:'角と図形',gen:null},
+ {id:'B8',name:'大きな数と概数',gen(){if(chance(.35)){const n=rnd(12,98);return{q:`1万を ${n}こ<br>集めた数は？`,a:n*1e4,w:[n*1e3,n*1e5,n*1e6]}}
+   if(chance(.25)){const n=rnd(2,9);return{q:`${n}億は 1000万の<br>何こ分？`,a:n*10,u:'こ',w:[n*100,n,n*1000]}}
+   const n=rnd(1100,9899),u=pick([100,1000]),lo=Math.floor(n/u)*u,a=Math.round(n/u)*u,o=u===100?1000:100;return{q:`${num(n)} を 四捨五入して<br>${u===100?'百':'千'}の位までの がい数に`,a,w:[a===lo?lo+u:lo,Math.round(n/o)*o,Math.floor(n/o)*o,Math.round(n/10)*10]}}},
+ {id:'C1',name:'分数（ちがう分母）',gen(){if(chance(.25)){const [n,d]=pick([[1,2],[1,3],[2,3],[3,4],[2,5],[3,5],[4,5],[5,6]]),g=rnd(2,6);return{q:`<span>${frH(n*g,d*g)} を 約分すると？</span>`,a:F(n,d),w:[F(n,d*g),F(n*g-g,d*g-g),F(n*g,d)]}}
+   const b=rnd(2,6),d=rnd(2,6),a=rnd(1,b-1),c=rnd(1,d-1);if(b===d||gcd(a,b)>1||gcd(c,d)>1)return null;const L=lcm(b,d);
+   if(chance(.55))return{q:`<span>${frH(a,b)} + ${frH(c,d)} = ?</span>`,a:red(a*d+c*b,b*d),w:[F(a+c,b+d),F(a+c,L),F(a+c,Math.max(b,d))]};
+   if(a*d<=c*b)return null;return{q:`<span>${frH(a,b)} − ${frH(c,d)} = ?</span>`,a:red(a*d-c*b,b*d),w:[F(a-c,b-d),F(Math.abs(a-c),L),F(a+c,b+d),red(a*d+c*b,b*d),F(a,L)]}}},
+ {id:'C2',name:'分数・小数のかけ算わり算',gen(){const k=rnd(1,4);
+   if(k<3){const b=rnd(2,7),d=rnd(2,7),a=rnd(1,b-1),c=rnd(1,d-1);if(gcd(a,b)>1||gcd(c,d)>1)return null;
+    return k===1?{q:`<span>${frH(a,b)} × ${frH(c,d)} = ?</span>`,a:red(a*c,b*d),w:[red(a*d,b*c),F(a*c,b+d),F(a+c,b+d)]}:{q:`<span>${frH(a,b)} ÷ ${frH(c,d)} = ?</span>`,a:red(a*d,b*c),w:[red(a*c,b*d),red(b*c,a*d),F(a*d,b+c)]}}
+   const x=rnd(2,9),y=rnd(2,9),two=chance(.5);
+   if(k===3){const p=r6(x*y/(two?100:10));return{q:`${two?x/10:x} × ${y/10} = ?`,a:p,w:[r6(p*10),r6(p/10),r6(p*100)]}}
+   return{q:`${r6(x*y/(two?100:10))} ÷ ${y/10} = ?`,a:two?x/10:x,w:two?[x,x/100,x*10]:[x/10,x*10,x/100]}}},
+ {id:'C3',name:'割合',gen(){const k=rnd(1,3),p=rnd(1,9)*10,y=rnd(2,9)*100;
+   if(k===1)return{q:`${y}円の ${p}% は？`,a:y*p/100,u:'円',w:[y*p/10,y*p/1000,y-y*p/100,y-p]};
+   if(k===2){const g=rnd(1,5)*10;return{q:`${y}円の ${g}%引き は？`,a:y*(100-g)/100,u:'円',w:[y*g/100,y-g,y*(100+g)/100]}}
+   const n=rnd(3,98);return{q:`${n/100} は 何%？`,a:n,u:'%',w:[n/10,n*10,n/100]}}},
+ {id:'C4',name:'速さ',gen(){const k=rnd(1,5);
+   if(k===1){const v=rnd(1,15)*6;return{q:`時速${v}km は 分速何m？`,a:v*1000/60,u:'m',w:[v*10,v*60,v*1000/600,v*1000/6]}}
+   if(k===2){const s=rnd(1,6)*5;return{q:`時速${s*3.6}km は 秒速何m？`,a:s,u:'m',w:[s*60,s*10,s*3.6*3.6,s*6]}}
+   if(k===3){const m=rnd(2,15)*50;return{q:`分速${m}m は 時速何km？`,a:m*60/1000,u:'km',w:[m/10,m*60/100,m*3600/1000]}}
+   const v=rnd(3,9)*10,t=rnd(2,5);if(k===4)return{q:`時速${v}km で ${t}時間<br>進む道のりは？`,a:v*t,u:'km',w:[v+t,v*t*60,v/t,v*t/60]};
+   return{q:`${v*t}km を 時速${v}km で<br>何時間？`,a:t,u:'時間',w:[v*t-v,t*60,t*10,t/10]}}},
+ {id:'C5',name:'比と比例',gen(){if(chance(.5)){const a=rnd(1,7),b=rnd(2,9),g=rnd(2,6);if(a===b||gcd(a,b)>1)return null;return{q:`${a*g} : ${b*g} を<br>かんたんな 比にすると？`,a:R(a,b),w:[R(b,a),R(a,b*g),R(a*g,b)]}}
+   const x=rnd(2,5),c=rnd(2,6),z=rnd(x+1,9),y=x*c;return{q:`y は x に 比例します<table class="tb"><tr><td>x</td><td>${x}</td><td>${z}</td></tr><tr><td>y</td><td>${y}</td><td>?</td></tr></table>`,a:z*c,w:[x*y/z,y+z-x,y*z,x*z]}}},
+ {id:'C6',name:'平均・体積',gen(){const k=rnd(1,3);
+   if(k===1){const m=rnd(5,12),d=rnd(1,3),e=rnd(0,1),l=shuffle([m-d-e,m+d,m+e]);return{q:`${l.join('、')} の 平均は？`,a:m,w:[3*m,3*m/2,3*m/4]}}
+   if(k===2){const n=rnd(2,9);return{q:`${n*1000}cm³ は 何L？`,a:n,u:'L',w:[n*10,n*100,n/10]}}
+   const a=rnd(2,6),b=rnd(2,6),c=rnd(2,5);return{q:`たて${a}cm よこ${b}cm 高さ${c}cm の<br>直方体の 体積は？`,a:a*b*c,u:'cm³',w:[a*b+c,2*(a*b+b*c+c*a),a+b+c,a*b]}}},
+ {id:'C7',name:'円',gen(){const r=pick([1,2,3,4,5,10]),k=rnd(1,3),p=x=>r6(x*3.14),n='<small>円周率は 3.14</small>';
+   if(k===1)return{q:`半径 ${r}cm の円の<br>まわりの長さは？${n}`,a:p(2*r),u:'cm',w:[p(r),p(r*r),p(4*r)]};
+   if(k===2)return{q:`直径 ${2*r}cm の円の<br>まわりの長さは？${n}`,a:p(2*r),u:'cm',w:[p(4*r),p(r*r),p(r)]};
+   return{q:`半径 ${r}cm の円の<br>面積は？${n}`,a:p(r*r),u:'cm²',w:[p(2*r),p(4*r*r),p(r),p(2*r*r)]}}},
+ {id:'C8',name:'場合の数・対称',gen:null}
+];
+const T=Object.fromEntries(TYPES.map(t=>[t.id,t])),ACTIVE=TYPES.filter(t=>t.gen);
+const COURSE={A:'わくわく',B:'ぐんぐん',C:'どんどん'};
+function makeQuestion(id){
+ for(let n=0;n<500;n++){const g=T[id].gen();if(!g||!valid(g.a))continue;
+  const seen=new Set([keyOf(g.a)]),w=[];
+  for(const v of g.w)if(valid(v)&&!seen.has(keyOf(v))){seen.add(keyOf(v));w.push(v);if(w.length===3)break}
+  if(w.length<3)continue;
+  const c=shuffle([g.a,...w]);
+  return{type:id,q:g.q,choices:c.map(v=>show(v,g.u)),keys:c.map(keyOf),ans:c.indexOf(g.a),ansKey:keyOf(g.a)}}
+ throw new Error('問題を作れません: '+id)}
+function courseType(S,not=[]){const l=ACTIVE.filter(t=>t.id[0]===S.course&&!not.includes(t.id));return pick(l).id}
+function reviewType(S){const l=ACTIVE.filter(t=>(S.drill[t.id]||{}).rev>0);return l.length?pick(l).id:courseType(S)}
+function record(S,id,ok){const d=S.drill[id]||(S.drill[id]={ok:0,ng:0,rev:0});if(ok){d.ok++;d.rev=Math.max(0,d.rev-1)}else{d.ng++;d.rev=Math.min(5,d.rev+1)}}
+
+/* =====================================================================
+   4. ゲーム本体（画面に触らない。画面とテストが同じ関数を使う）
+   S.queue ＝ 進行を止めて人が判断する出来事の待ち行列（保存されるので閉じても続きから）
+   ===================================================================== */
+function newState(){const S={v:1,mons:[],party:[],items:[],nid:1,floor:1,best:1,deaths:0,bossKills:0,dex:{},drill:{},course:'A',speed:1,battle:null,buff:null,queue:[]};
+ STARTERS.forEach(sp=>S.party.push(addMon(S,sp,1).uid));return S}
+function addMon(S,sp,lv){const m={uid:S.nid++,sp,lv,xp:0,hp:0,eq:{w:null,a:null}};m.hp=stats(S,m).hp;S.mons.push(m);S.dex[sp]=1;return m}
+const mon=(S,uid)=>S.mons.find(m=>m.uid===uid),item=(S,id)=>S.items.find(i=>i.id===id),team=S=>S.party.map(u=>mon(S,u));
+const itemVal=i=>{const v=i.base*(1+CFG.plus*i.plus);return i.st==='crit'?Math.round(v*10)/10:Math.round(v)};
+function stats(S,m,eq=m.eq){const b=M[m.sp],k=(1+CFG.grow*(m.lv-1))*CFG.stageMul[b.stage],s={hp:Math.round(b.baseHp*k),atk:Math.round(b.baseAtk*k),def:Math.round(b.baseDef*k),crit:CFG.baseCrit};
+ for(const id of [eq.w,eq.a]){const i=id&&(typeof id==='object'?id:item(S,id));if(i)s[i.st]+=itemVal(i)}s.crit=Math.min(CFG.critCap,s.crit);return s}
+const STN={hp:'HP',atk:'攻撃',def:'防御',crit:'会心'};
+function diff(S,m,it){const a=stats(S,m),b=stats(S,m,{...m.eq,[it.slot]:it});return Object.keys(STN).map(k=>({k,d:Math.round((b[k]-a[k])*10)/10})).filter(x=>x.d)}
+const PRE=['みならいの','はがねの','疾風の','灼熱の','氷結の','雷鳴の','竜王の','星くずの'],NOUN={atk:['剣','大槌','牙','双爪'],hp:['首飾り','命の腕輪','果実の守り'],def:['鱗鎧','盾','かぶと'],crit:['鷹の目','羽飾り','狙いの指輪']};
+function makeItem(S,f){const slot=chance(.5)?'w':'a',st=slot==='w'?'atk':pick(['hp','def','crit']),t=Math.min(PRE.length-1,Math.floor((f-1)/4));
+ return{id:S.nid++,slot,st,base:Math.round(CFG.item[st](f)*(.85+Math.random()*.3)*10)/10,plus:0,f,name:PRE[rnd(Math.max(0,t-1),t)]+pick(NOUN[st])}}
+function ensureGear(S){if(S.items.length)return;const i={id:S.nid++,slot:'w',st:'atk',base:6,plus:0,f:1,name:'ぼうけんの剣'};S.items.push(i);const m=team(S)[0];equip(S,m,i.id)}
+const owner=(S,id)=>S.mons.find(m=>m.eq.w===id||m.eq.a===id);
+const clampHp=S=>S.mons.forEach(m=>m.hp=Math.min(m.hp,stats(S,m).hp));
+function equip(S,m,id){const i=item(S,id),o=owner(S,id);if(o)o.eq[i.slot]=null;m.eq[i.slot]=id;clampHp(S)}
+function unequip(S,id){const o=owner(S,id);if(o)o.eq[item(S,id).slot]=null;clampHp(S)}
+const upgrade=(S,id,n=1)=>{const i=item(S,id);i.plus+=n;return i};
+const isBoss=f=>f%CFG.bossEvery===0;
+function spawn(S){const f=S.floor,boss=isBoss(f),two=WILD.filter(m=>m.stage>1),pool=boss&&two.length?two:WILD.filter(m=>m.stage===1||f>=CFG.stage2Floor);
+ const b=pick(pool),k=Math.pow(CFG.floorPow,f-1)*CFG.stageMul[b.stage],hp=Math.round(b.baseHp*k*(boss?CFG.bossHp:1));
+ S.battle={sp:b.id,boss,hp,max:hp,atk:b.baseAtk*k*(boss?CFG.bossAtk:1),def:b.baseDef*k,turn:0,mul:1,shield:0};
+ if(boss&&S.buff){S.battle.mul=S.buff.mul;if(S.buff.shield)S.battle.shield=Math.round(team(S).reduce((s,m)=>s+stats(S,m).hp,0)*CFG.shield)}
+ S.buff=null}
+function hitDmg(atk,def,crit){const c=Math.random()*100<crit;return{crit:c,dmg:Math.round(Math.max(1,atk*(.9+Math.random()*.2)-def*.6)*(c?2:1))}}
+function act(S){/* 1行動。戻り値は画面用の出来事 */
+ const B=S.battle,P=team(S);while(B.turn<3&&P[B.turn].hp<=0)B.turn++;
+ if(B.turn<3){const i=B.turn++,m=P[i],s=stats(S,m),h=hitDmg(s.atk*B.mul,B.def,s.crit);B.hp=Math.max(0,B.hp-h.dmg);return{side:0,i,name:M[m.sp].name,skill:pick(SKILLS[M[m.sp].line]||['たいあたり']),...h,win:B.hp<=0}}
+ B.turn=0;const i=pick([0,1,2].filter(j=>P[j].hp>0)),m=P[i],h=hitDmg(B.atk,stats(S,m).def,CFG.baseCrit),block=Math.min(B.shield,h.dmg);
+ B.shield-=block;m.hp=Math.max(0,m.hp-(h.dmg-block));const lose=P.every(x=>x.hp<=0);
+ if(lose){S.deaths++;S.battle=null;S.queue=[{k:'death',step:'pick'}]}
+ return{side:1,i,name:M[B.sp].name,target:M[m.sp].name,skill:pick(SKILLS[M[B.sp].line]||['たいあたり']),...h,block,ko:m.hp<=0,lose}}
+function gainXp(S,m,n,ev){m.xp+=n;while(m.xp>=CFG.xpNeed(m.lv)){m.xp-=CFG.xpNeed(m.lv);const o=stats(S,m).hp;m.lv++;if(m.hp>0)m.hp+=stats(S,m).hp-o;ev.push({t:'lv',m})}
+ for(let b=M[m.sp];b.evolvesTo&&M[b.evolvesTo]&&m.lv>=b.evolveLv;b=M[m.sp]){const o=stats(S,m).hp;m.sp=b.evolvesTo;S.dex[m.sp]=1;if(m.hp>0)m.hp+=stats(S,m).hp-o;ev.push({t:'evo',m,from:b.id,to:m.sp})}}
+function win(S){const B=S.battle,f=S.floor,ev=[];let xp=CFG.xpGain(f)*(B.boss?CFG.bossXp:1);
+ if(chance(CFG.join)){if(S.dex[B.sp]){const x=Math.round(xp*CFG.dupXp);xp+=x;ev.push({t:'dup',sp:B.sp,x})}else S.queue.push({k:'join',sp:B.sp})}
+ ev.unshift({t:'win',sp:B.sp,xp});
+ for(const m of S.mons)gainXp(S,m,S.party.includes(m.uid)?xp:Math.floor(xp/2),ev);
+ for(const m of S.mons){const h=stats(S,m).hp;m.hp=m.hp<=0?Math.ceil(h/2):Math.min(h,m.hp+Math.round(h*CFG.rest))}
+ if(chance(CFG.drop))S.queue.unshift({k:'drop',it:makeItem(S,f)});
+ if(chance(CFG.bless))S.queue.push({k:'bless',n:0});
+ if(B.boss){S.bossKills++;S.queue.push({k:'clear',f})}
+ S.battle=null;S.floor++;S.best=Math.max(S.best,S.floor);return ev}
+const joinLv=S=>Math.max(1,Math.round(team(S).reduce((s,m)=>s+m.lv,0)/3)-1);
+function takeDrop(S,it,m){if(m){S.items.push(it);equip(S,m,it.id)}S.queue.shift()}
+function takeJoin(S,sp,yes){if(yes)addMon(S,sp,joinLv(S));S.queue.shift()}
+function gateTypes(S){const a=courseType(S),b=courseType(S,[a]);return[a,b,reviewType(S)]}
+function endGate(S,ok){S.buff={mul:1+ok*.1*CFG.course[S.course],shield:ok===3,ok};S.queue.shift()}
+function restart(S){S.queue=[];S.floor=1;S.battle=null;S.buff=null;S.mons.forEach(m=>m.hp=stats(S,m).hp)}
+function swap(S,a,b){const i=S.party.indexOf(a);if(i>=0&&!S.party.includes(b))S.party[i]=b}
+/* 次の階の準備。階層主の前はドリルゲートを積む */
+function prepare(S){if(isBoss(S.floor)&&!S.buff)S.queue.push({k:'gate',types:gateTypes(S),i:0,ok:0});else spawn(S)}
+
+/* 5. 仮絵と画像の切り替え */
+const imgReady={};
+function placeholder(b){const c=b.color,s=b.stage,w=56+s*8,h=50+s*10,x=60-w/2,y=112-h,ey=y+h*.42;
+ const ears=s===1?`<circle cx="60" cy="${y-3}" r="7" fill="${c}"/>`:`<path d="M${x+6} ${y+16}L${x+2} ${y-12}L${x+26} ${y+3}ZM${120-x-6} ${y+16}L${120-x-2} ${y-12}L${120-x-26} ${y+3}Z" fill="${c}"/>`;
+ const crown=s===3?`<path d="M44 ${y+2}l-2-17 10 8 8-13 8 13 10-8-2 17z" fill="#ffcf56"/>`:'';
+ return `<svg viewBox="0 0 120 120" aria-hidden="true"><ellipse cx="60" cy="113" rx="${w/2}" ry="5" fill="#0004"/>${ears}<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="22" fill="${c}"/><rect x="${x+5}" y="${y+5}" width="${w-10}" height="${h*.3}" rx="14" fill="#fff3"/>${crown}<circle cx="47" cy="${ey}" r="7" fill="#fff"/><circle cx="73" cy="${ey}" r="7" fill="#fff"/><circle cx="48" cy="${ey+1}" r="3.6" fill="#20263b"/><circle cx="72" cy="${ey+1}" r="3.6" fill="#20263b"/><path d="M52 ${ey+12}q8 8 16 0" stroke="#20263b" stroke-width="3" fill="none" stroke-linecap="round"/><text x="60" y="${y+h-6}" text-anchor="middle" font-size="17" font-weight="900" fill="#fff" font-family="sans-serif">${b.name[0]}</text></svg>`}
+const art=id=>`<div class="art">${imgReady[id]?`<img src="${M[id].img}" alt="">`:placeholder(M[id])}</div>`;
+function preload(done){MONSTERS.forEach(b=>{if(!b.img)return;const i=new Image();i.onload=()=>{imgReady[b.id]=1;done()};i.src=b.img})}
+
+/* =====================================================================
+   6. 自動テスト（?test=1）保存データには触らない
+   ===================================================================== */
+function testDrills(per=100){const err=[];for(const t of ACTIVE)for(let n=0;n<per;n++){try{const q=makeQuestion(t.id);
+  if(q.choices.length!==4||q.keys.filter(k=>k===q.ansKey).length!==1||new Set(q.keys).size!==4||new Set(q.choices).size!==4||q.keys[q.ans]!==q.ansKey)err.push(t.id+' '+q.q+' '+q.choices.join('|'))}catch(e){err.push(t.id+' '+e.message)}}
+ return{types:ACTIVE.length,total:ACTIVE.length*per,err}}
+function simulate(floors,skill=.8,S=newState()){let clear=0,acts=0,restarts=0,firstBoss=null,blocked=0;const reach=[];
+ const quiz=id=>{makeQuestion(id);const ok=chance(skill);record(S,id,ok);return ok};
+ const best=()=>S.items.slice().sort((a,b)=>b.base-a.base)[0].id;
+ while(clear<floors){if(acts>3e6)throw new Error('進行が止まりました');const q=S.queue[0];
+  if(q){if(q.k==='drop'){let m=null,g=0;for(const x of team(S)){const o=item(S,x.eq[q.it.slot]),v=o?(o.st===q.it.st?itemVal(q.it)-itemVal(o):0):99;if(v>g){g=v;m=x}}takeDrop(S,q.it,m)}
+   else if(q.k==='join')takeJoin(S,q.sp,true);
+   else if(q.k==='gate'){let ok=0;q.types.forEach(t=>ok+=quiz(t));endGate(S,ok)}
+   else if(q.k==='bless'){ensureGear(S);let n=0;while(n<CFG.blessMax&&quiz(courseType(S)))n++;upgrade(S,pick(S.items).id,n);S.queue.shift()}
+   else if(q.k==='clear')S.queue.shift();
+   else if(q.k==='death'){reach.push(S.floor);ensureGear(S);upgrade(S,best());let ok=0;for(let i=0;i<3;i++)ok+=quiz(courseType(S));if(ok===3)upgrade(S,best());restart(S);restarts++;if(S.floor!==1||team(S).some(m=>m.hp<=0))blocked++}}
+  else if(!S.battle)prepare(S);
+  else{acts++;const e=act(S);if(e.win){win(S);clear++;if(S.bossKills&&!firstBoss)firstBoss={acts,deaths:S.deaths}}}
+  for(const m of S.mons)if(!Number.isFinite(m.hp)||!M[m.sp])throw new Error('状態がこわれました')}
+ return{clear,acts,deaths:S.deaths,restarts,blocked,best:S.best,bossKills:S.bossKills,firstBoss,reach,mons:S.mons.length,lv:team(S).map(m=>m.lv),S}}
+function runTests(){const out=[];let ok=true;
+ const d=testDrills(100);ok=ok&&!d.err.length;out.push(`(a) ドリル ${d.types}タイプ×100問＝${d.total}問：${d.err.length?'NG '+d.err.length+'件\n'+d.err.slice(0,10).join('\n'):'OK（正解は選択肢にちょうど1つ）'}`);
+ try{const s=simulate(200),g=s.deaths>0&&s.restarts===s.deaths&&!s.blocked;ok=ok&&g;out.push(`(b) シミュレーション ${s.clear}階分：${g?'OK':'NG'}\n　死亡 ${s.deaths}回／再出発 ${s.restarts}回／最高 ${s.best}階／階層主撃破 ${s.bossKills}回\n　仲間 ${s.mons}匹／Lv ${s.lv.join('・')}／到達階 ${s.reach.join(',')}`)}catch(e){ok=false;out.push('(b) NG エラー: '+e.message)}
+ document.title=(ok?'✅ TEST OK':'❌ TEST NG')+'｜無限迷宮ドリル';console.log(document.title+'\n'+out.join('\n'));window.TEST_RESULT={ok,out};
+ document.getElementById('app').innerHTML=`<h1 style="font-size:22px">${ok?'テスト OK':'テスト NG'}</h1><pre></pre>`;document.querySelector('pre').textContent=out.join('\n\n')}
+
+/* 7. 画面 */
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let S,paused=false,locked=false,canSwapNow=false,sig='';
+function save(){if(locked)return;try{localStorage.setItem(CFG.saveKey,JSON.stringify(S))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem(CFG.saveKey));if(s&&s.v===1&&s.party.length===3&&s.mons.every(m=>M[m.sp]))return s}catch(e){}return newState()}
+const hold=()=>paused||$('usr').classList.contains('on');
+async function gate(){while(hold())await sleep(60)}
+async function wait(ms){await sleep(ms/S.speed);await gate()}
+function log(t,c=''){const l=document.createElement('li');l.textContent=t;l.className=c;$('log').prepend(l);while($('log').children.length>50)$('log').lastChild.remove()}
+const itemTxt=i=>`${i.name}${i.plus?' +'+i.plus:''}`,valTxt=i=>`${STN[i.st]}+${itemVal(i)}${i.st==='crit'?'%':''}`;
+const diffTxt=(m,it)=>{const d=diff(S,m,it);return d.length?d.map(x=>`<span class="${x.d>0?'p':'m'}">${STN[x.k]}${x.d>0?'+':'−'}${Math.abs(x.d)}</span>`).join(' '):'変化なし'};
+function setBar(el,v,max){const p=Math.max(0,Math.min(100,v/max*100));el.className='bar'+(p<25?' low':p<55?' mid':'');el.firstChild.style.width=p+'%'}
+const BAR='<div class="bar"><i></i></div>';
+function render(){
+ $('tF').textContent=S.floor+' 階';$('tB').textContent=S.best;$('tD').textContent=S.deaths;
+ const P=team(S),B=S.battle,n=JSON.stringify([P.map(m=>[m.uid,m.sp,m.lv,m.eq]),S.items,S.mons.map(m=>[m.uid,m.sp,m.eq]),B&&[B.sp,S.floor],Object.keys(imgReady)]);
+ if(n!==sig){sig=n;
+  $('party').innerHTML=P.map(m=>`<div class="card">${art(m.sp)}<div class="nm">${M[m.sp].name}</div><div class="lv">Lv ${m.lv}　<span></span></div>${BAR}${['w','a'].map(k=>{const i=item(S,m.eq[k]);return i?`<button class="eq" data-act="item" data-id="${i.id}">${itemTxt(i)}<br><small>${valTxt(i)}</small></button>`:`<div class="eq none">${k==='w'?'ぶき':'アクセサリ'}<br>なし</div>`}).join('')}</div>`).join('');
+  P.forEach((m,i)=>$('u'+i).innerHTML=BAR+art(m.sp));
+  $('foe').innerHTML=B?`<div class="nm">${B.boss?'階層主 ':''}${M[B.sp].name}</div>${BAR}${art(B.sp)}`:'';
+  $('gear').innerHTML=S.items.length?S.items.slice().sort((a,b)=>!!owner(S,b.id)-!!owner(S,a.id)||(a.slot<b.slot?1:-1)).map(i=>{const o=owner(S,i.id);return`<button class="item" data-act="item" data-id="${i.id}"><span class="r"><span>${itemTxt(i)}</span><span class="val">${valTxt(i)}</span></span><span class="o">${o?M[o.sp].name+'が装備中'+(S.party.includes(o.uid)?'':'（控え）'):P.map(m=>M[m.sp].name+' '+diffTxt(m,i)).join('／')}</span></button>`}).join(''):'<p class="note">まだありません。敵がときどき落とします</p>'}
+ P.forEach((m,i)=>{const h=stats(S,m).hp,c=$('party').children[i];setBar(c.querySelector('.bar'),m.hp,h);c.querySelector('.lv span').textContent=m.hp+'/'+h;c.classList.toggle('down',m.hp<=0);setBar($('u'+i).querySelector('.bar'),m.hp,h);$('u'+i).classList.toggle('dead',m.hp<=0)});
+ if(B){setBar($('foe').querySelector('.bar'),B.hp,B.max);$('foe').classList.toggle('dead',B.hp<=0)}
+ $('stage').classList.toggle('boss',!!(B&&B.boss));
+ $('buff').textContent=B&&B.mul>1?`攻撃 +${Math.round((B.mul-1)*100)}%${B.shield?'　シールド '+B.shield:''}`:'';
+ $('bPause').textContent=paused?'再開する':'一時停止';$('bPause').classList.toggle('on',paused);$('bSpeed').textContent='速度 ×'+S.speed;
+ $('bSwap').disabled=!paused;$('swapNote').style.visibility=paused?'hidden':'visible'}
+function anim(el,c){el.classList.remove('lungeR','lungeL','shake');void el.offsetWidth;el.style.setProperty('--t',(.4/S.speed)+'s');el.classList.add(c)}
+function pop(el,t,c){const d=document.createElement('div');d.className='dmg '+c;d.textContent=t;el.append(d);setTimeout(()=>d.remove(),720)}
+async function doAct(){
+ const e=act(S);let ev=null,foeSp=S.battle&&S.battle.sp;
+ const from=e.side?$('foe'):$('u'+e.i),to=e.side?$('u'+e.i):$('foe');
+ $('skill').textContent=e.skill;$('skill').classList.add('on');anim(from,e.side?'lungeL':'lungeR');
+ /* 先に結果を確定して保存し、演出の途中で閉じても巻き戻らないようにする */
+ if(e.win){const b=S.battle;ev=win(S);save();b.hp=0;setBar($('foe').querySelector('.bar'),0,1)}else save();
+ await sleep(CFG.actMs*.3/S.speed);
+ anim(to,'shake');pop(to,(e.crit?'会心 ':'')+(e.block&&e.block>=e.dmg?'ガード':e.dmg),e.crit?'crit':e.side?'hurt':'');
+ log(e.side?`${e.name}の${e.skill}！ ${e.target}に ${e.dmg}${e.crit?'（会心）':''}${e.block?' シールドが '+e.block+' ふせいだ':''}`:`${e.name}の${e.skill}！ ${e.dmg} ダメージ${e.crit?'（会心）':''}`);
+ if(e.ko)log(e.target+'は たおれた…','bad');
+ if(e.win)$('foe').classList.add('dead');else render();
+ await sleep(CFG.actMs*.7/S.speed);$('skill').classList.remove('on');
+ if(ev){for(const x of ev){
+   if(x.t==='win')log(`${M[x.sp].name}を たおした！ 経験値 ${x.xp}`,'hi');
+   if(x.t==='dup')log(`${M[x.sp].name}は もう仲間にいる。経験値ボーナス +${x.x}`,'hi');
+   if(x.t==='lv'&&S.party.includes(x.m.uid))log(`${M[x.m.sp].name}は Lv${x.m.lv} になった！`,'hi')}
+  render();for(const x of ev)if(x.t==='evo'){log(`${M[x.from].name}は ${M[x.to].name}に 進化した！`,'hi');await modal(`<p class="evo">しんか おめでとう！</p><div class="evoart">${art(x.to).replace('class="art"','class="art" style="height:100%"')}</div><h3>${M[x.from].name} → ${M[x.to].name}</h3><p>からだも つよさも 大きくなった！</p><button class="big" data-v="ok">やったね！</button>`,4000)}}}
+
+/* 進行を止める画面。auto(ms) を渡すと自動でも閉じる */
+async function modal(html,auto=0){await gate();const L=$('sys');L.innerHTML=`<div class="box">${html}</div>`;L.classList.add('on');
+ return new Promise(res=>{let left=auto,t;const done=v=>{clearInterval(t);L.onclick=null;L.classList.remove('on');L.innerHTML='';res(v)};
+  L.onclick=e=>{const b=e.target.closest('[data-v]');if(b)done(b.dataset.v)};if(auto)t=setInterval(()=>{if(!hold()&&(left-=100)<=0)done('ok')},100)})}
+async function ask(id,head){await gate();const q=makeQuestion(id),L=$('sys');
+ L.innerHTML=`<div class="box"><p>${head}</p><div class="timer"><i></i></div><div class="q">${q.q}</div><div class="ch">${q.choices.map((c,i)=>`<button data-i="${i}">${c}</button>`).join('')}</div><div class="fb" aria-live="polite"></div></div>`;L.classList.add('on');
+ const bs=[...L.querySelectorAll('.ch button')],bar=L.querySelector('.timer i'),end=performance.now()+CFG.limitSec*1000;
+ const got=await new Promise(res=>{const t=setInterval(()=>{const r=end-performance.now();bar.style.width=Math.max(0,r/CFG.limitSec/10)+'%';if(r<=0){clearInterval(t);res(-1)}},100);bs.forEach((b,i)=>b.onclick=()=>{clearInterval(t);res(i)})});
+ const ok=got===q.ans;record(S,id,ok);save();bs.forEach(b=>b.disabled=true);bs[q.ans].classList.add('ok');if(got>=0&&!ok)bs[got].classList.add('ng');
+ L.querySelector('.fb').textContent=ok?'せいかい！':got<0?'時間ぎれ。正解は みどりの答え':'おしい！ 正解は みどりの答え';
+ await sleep(ok?900:2400);L.classList.remove('on');return ok}
+const swapBtn='<button class="big s" data-act="swap">パーティーを入れ替える</button>';
+const pickItem=title=>modal(`${title}${S.items.slice().sort((a,b)=>!!owner(S,b.id)-!!owner(S,a.id)).map(i=>{const o=owner(S,i.id),n={...i,plus:i.plus+1};return`<button class="pick" data-v="${i.id}"><span><b>${itemTxt(i)}</b><small>${o?M[o.sp].name:'もちもの'}　${valTxt(i)} → <span class="p">${valTxt(n)}</span></small></span></button>`}).join('')}${swapBtn}`);
+const HANDLE={
+ async drop(q){log(`${q.it.name}を 見つけた！`,'hi');const v=await modal(`<h3>装備を 見つけた！</h3><p><b>${q.it.name}</b>　<span class="val">${valTxt(q.it)}</span></p><p class="note">だれに つける？</p>${team(S).map(m=>{const o=item(S,m.eq[q.it.slot]);return`<button class="pick" data-v="${m.uid}">${art(m.sp)}<span><b>${M[m.sp].name}</b><small>いま：${o?itemTxt(o)+' '+valTxt(o):'なし'}</small>${diffTxt(m,q.it)}</span></button>`}).join('')}<button class="big s" data-v="0">捨てる</button>`);
+  const m=mon(S,+v);takeDrop(S,q.it,m);log(m?`${M[m.sp].name}が ${q.it.name}を 装備した`:`${q.it.name}を 捨てた`)},
+ async join(q){const n=M[q.sp].name,v=await modal(`<h3>${n}が 仲間に なりたそう！</h3><div style="height:110px">${art(q.sp).replace('class="art"','class="art" style="height:100%"')}</div><p class="note">仲間にすると 控えに入り、図鑑に のります</p><button class="big" data-v="1">仲間にする</button><button class="big s" data-v="0">見送る</button>`);
+  takeJoin(S,q.sp,v==='1');log(v==='1'?`${n}が 仲間になった！（控え・図鑑に登録）`:`${n}は 帰っていった`,'hi')},
+ async gate(q){if(!q.i)await modal(`<h3>${S.floor}階の 階層主が いる！</h3><p>ドリル3問で パワーアップ。<br>1問せいかいごとに 攻撃 +${Math.round(10*CFG.course[S.course])}%、<br>全問せいかいで シールドも つく</p><button class="big" data-v="go">ドリルを はじめる</button>${swapBtn}`);
+  while(q.i<3){const ok=await ask(q.types[q.i],`階層主の前の ドリル　${q.i+1} / 3${q.i===2?'（ふくしゅう）':''}`);q.i++;if(ok)q.ok++;save()}
+  endGate(S,q.ok);log(`ドリル ${q.ok}問せいかい！ 攻撃 +${Math.round((S.buff.mul-1)*100)}%${S.buff.shield?'＋シールド':''}`,'hi')},
+ async bless(q){ensureGear(S);if(!item(S,q.id))q.id=pick(S.items).id;save();render();
+  if(!q.on){await modal(`<h3>祝福の いずみ</h3><p>れんぞく せいかい チャレンジ！<br>まちがえるまで、さいだい${CFG.blessMax}問。<br>せいかい1問ごとに<br><b class="val">${itemTxt(item(S,q.id))}</b> が +1</p><button class="big" data-v="go">ちょうせん！</button>`);q.on=1;save()}
+  while(!q.end&&q.n<CFG.blessMax){const ok=await ask(courseType(S),`祝福チャレンジ　${q.n}問 れんぞく せいかい中<br>（さいだい${CFG.blessMax}問）`);if(ok)q.n++;else q.end=1;save()}
+  const i=upgrade(S,q.id,q.n);S.queue.shift();save();log(`祝福で ${itemTxt(i)} に なった（+${q.n}）`,'hi');await modal(`<h3>${q.n>=CFG.blessMax?'チャレンジ 大せいこう！<br>':''}${q.n}問 れんぞく せいかい！</h3><p>${q.n?`<b>${itemTxt(i)}</b>　<span class="val">${valTxt(i)}</span>`:'つぎは がんばろう'}</p><button class="big" data-v="ok">すすむ</button>`,4000)},
+ async clear(q){S.queue.shift();save();await modal(`<h3>${q.f}階の 階層主を たおした！</h3><p>まもなく 次の階へ すすみます</p><button class="big" data-v="ok">すすむ</button>${swapBtn}`,5000)},
+ async death(q){ensureGear(S);save();render();
+  if(q.step==='pick'){log(`${S.floor}階で 全員たおれた…`,'bad');const v=await pickItem(`<h3>${S.floor}階で 全員たおれた…</h3><p>でも 強くなって 再出発できる！<br>強化する 装備を 1つ えらんでね</p>`);log(`${itemTxt(upgrade(S,+v))} に 強化した！`,'hi');q.step='offer';save()}
+  if(q.step==='offer'){const v=await modal(`<h3>もう1つ 強化する？</h3><p>ドリル3問に 全問せいかいすると<br>もう1つ +1 できるよ</p><button class="big" data-v="1">ドリルに ちょうせん</button><button class="big s" data-v="0">このまま 再出発</button>`);q.step=v==='1'?'drill':'end';q.i=q.ok=0;save()}
+  if(q.step==='drill'){while(q.i<3){const ok=await ask(courseType(S),`強化チャレンジ　${q.i+1} / 3`);q.i++;if(ok)q.ok++;save()}q.step=q.ok===3?'pick2':'end';save();if(q.ok<3)log(`${q.ok}問せいかい。おしかった！`)}
+  if(q.step==='pick2'){const v=await pickItem('<h3>全問せいかい！</h3><p>もう1つ えらんで 強化しよう</p>');log(`${itemTxt(upgrade(S,+v))} に 強化した！`,'hi')}
+  restart(S);log('1階から 再出発！','hi')}};
+async function main(){for(;;){await gate();const q=S.queue[0];if(q){await HANDLE[q.k](q);save();render()}else if(!S.battle){prepare(S);save();render();if(S.battle){log(`${S.floor}階　${S.battle.boss?'階層主 ':''}${M[S.battle.sp].name}が あらわれた！`);await wait(400)}}else await doAct()}}
+
+/* 自分で開く画面（開いている間、戦闘は止まる） */
+function openU(html){$('usr').innerHTML=`<div class="box">${html}<button class="big s" data-act="close">とじる</button></div>`;$('usr').classList.add('on')}
+function closeU(){$('usr').classList.remove('on');$('usr').innerHTML=''}
+let selA=null,selB=null;
+function swapView(){const row=(m,k,s)=>{const x=stats(S,m);return`<button class="pick${s===m.uid?' sel':''}" data-act="${k}" data-id="${m.uid}">${art(m.sp)}<span><b>${M[m.sp].name}</b> Lv${m.lv}<small>HP ${m.hp}/${x.hp}　攻撃 ${x.atk}　防御 ${x.def}　会心 ${x.crit}%</small></span></button>`};
+ const b=S.mons.filter(m=>!S.party.includes(m.uid));openU(`<h3>パーティーを 入れ替える</h3><p class="note">パーティーから1人、控えから1人 えらぶと 入れ替わります</p><h2>パーティー</h2>${team(S).map(m=>row(m,'sa',selA)).join('')}<h2 style="margin-top:14px">控え</h2>${b.length?b.map(m=>row(m,'sb',selB)).join(''):'<p class="note">まだ いません。たおした敵が ときどき 仲間になります</p>'}`)}
+function trySwap(){if(selA&&selB){log(`${M[mon(S,selA).sp].name}と ${M[mon(S,selB).sp].name}を 入れ替えた`);swap(S,selA,selB);selA=selB=null;save();render()}swapView()}
+function dexView(){let h='';for(let n=1;n<=DEX_SIZE;n++){const b=MONSTERS.find(m=>m.no===n),no=`<div class="no">No.${String(n).padStart(3,'0')}</div>`;h+=!b?`<div class="empty">${no}？？？<br>未追加</div>`:S.dex[b.id]?`<div>${no}${art(b.id)}${b.name}</div>`:`<div class="hid">${no}${art(b.id)}？？？</div>`}
+ openU(`<h3>図鑑　${Object.keys(S.dex).length} / ${DEX_SIZE}</h3><div class="dex">${h}</div>`)}
+function confView(sure){const wrong=ACTIVE.filter(t=>(S.drill[t.id]||{}).rev>0);openU(`<h3>設定</h3><p>ドリルの コース</p><div class="seg">${Object.keys(COURSE).map(c=>`<button data-act="course" data-id="${c}" class="${S.course===c?'on':''}">${c} ${COURSE[c]}</button>`).join('')}</div><p class="note">A：小1〜2　B：小3〜4　C：小5〜6<br>いつでも 変えられます（つぎの問題から）</p><p class="note">ふくしゅう中：${wrong.length?wrong.map(t=>t.name).join('、'):'なし'}</p>${sure?'<p class="m">仲間も 装備も すべて 消えます。もとに もどせません</p><button class="big d" data-act="reset2">すべて 消して はじめから</button>':'<button class="big d" data-act="reset">データをリセット</button>'}`)}
+function itemView(id){const i=item(S,id);if(!i)return closeU();const o=owner(S,id);openU(`<h3>${itemTxt(i)}</h3><p class="val">${valTxt(i)}</p><p class="note">${o?M[o.sp].name+'が 装備中':'だれも 装備していません'}</p>${team(S).filter(m=>m!==o).map(m=>`<button class="pick" data-act="wear" data-id="${id}" data-m="${m.uid}">${art(m.sp)}<span><b>${M[m.sp].name}に つける</b><small>いま：${item(S,m.eq[i.slot])?itemTxt(item(S,m.eq[i.slot])):'なし'}</small>${diffTxt(m,i)}</span></button>`).join('')}${o?`<button class="big s" data-act="off" data-id="${id}">はずす</button>`:`<button class="big d" data-act="junk" data-id="${id}">捨てる</button>`}`)}
+const ACT={
+ pause(){paused=!paused;render()},speed(){S.speed=S.speed===1?2:1;save();render()},
+ swap(){if(paused||$('sys').classList.contains('on')){selA=selB=null;swapView()}},
+ sa(d){selA=+d.id;trySwap()},sb(d){selB=+d.id;trySwap()},dex:dexView,conf(){confView()},close:closeU,
+ course(d){S.course=d.id;save();confView()},reset(){confView(true)},reset2(){locked=true;localStorage.removeItem(CFG.saveKey);location.reload()},
+ item(d){itemView(+d.id)},wear(d){equip(S,mon(S,+d.m),+d.id);save();render();closeU()},off(d){unequip(S,+d.id);save();render();closeU()},
+ junk(d){S.items=S.items.filter(i=>i.id!==+d.id);save();render();closeU()}};
+if(new URLSearchParams(location.search).get('test')==='1')runTests();
+else{document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&!b.disabled)ACT[b.dataset.act](b.dataset)});
+ S=load();preload(()=>render());render();save();main()}
+</script>
+</body>
+</html>
