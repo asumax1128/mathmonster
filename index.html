@@ -116,9 +116,16 @@ h2{font-size:16px;margin:4px 2px 6px}
 .lg{text-align:left;font-size:14px;list-style:none}.lg li{margin-top:4px}.lg b{display:inline-block;width:1.6em;text-align:center;font-size:17px}
 .box:has(.tc){padding:16px 10px}
 @media (max-width:379px){.box:has(.tc){padding:14px 8px}.tc tr>:first-child{width:40px}.tc .chip{font-size:10.5px}.lg{font-size:13px}.lg b{width:1.4em}}
+.p3{display:block;width:100%;text-align:left;background:var(--panel2);border-radius:14px;padding:10px 12px 11px;margin-top:9px;border:3px solid transparent;border-left:7px solid var(--c);animation:deal .5s cubic-bezier(.2,1.3,.4,1) backwards;animation-delay:var(--w)}
+.p3 b{display:block;font-size:17px;line-height:1.4}.p3 .ds{display:block;font-size:14px;line-height:1.5}.p3 .val{display:block;font-size:13.5px}
+.p3 .kd{display:flex;gap:6px;font-size:11.5px;font-weight:700;margin-bottom:2px}.p3 .kd span{border-radius:8px;padding:0 8px;background:var(--c);color:#1b2032}.p3 .kd span+span{background:none;color:var(--sub);padding:0}
+.p3.sel{border-color:var(--gold);background:#4a4a5e}
+@keyframes deal{0%{opacity:0;transform:translateY(46px) rotateX(70deg)}}
+.won{font-size:22px;font-weight:900;color:var(--gold)}
+.heal{color:var(--good)!important}
 .seg{display:flex;gap:6px;margin:8px 0}.seg button{flex:1;min-height:50px;background:var(--panel2);border-radius:10px;font-weight:700;font-size:14px}.seg .on{background:var(--gold);color:#2b2300}
 pre{white-space:pre-wrap;text-align:left;font-size:13px}
-@media (prefers-reduced-motion:reduce){.lungeR,.lungeL,.shake,.shakeX,.evoart,.glow{animation:none}.flash{display:none}}
+@media (prefers-reduced-motion:reduce){.lungeR,.lungeL,.shake,.shakeX,.evoart,.glow,.p3{animation:none}.flash{display:none}}
 </style>
 </head>
 <body>
@@ -300,7 +307,9 @@ function addMon(S,sp,lv){const m={uid:S.nid++,sp,lv,xp:0,hp:0,eq:{w:null,a:null}
 const mon=(S,uid)=>S.mons.find(m=>m.uid===uid),item=(S,id)=>S.items.find(i=>i.id===id),team=S=>S.party.map(u=>mon(S,u));
 const itemVal=i=>{const v=i.base*(1+CFG.plus*i.plus);return i.st==='crit'?Math.round(v*10)/10:Math.round(v)};
 function stats(S,m,eq=m.eq){const b=M[m.sp],k=(1+CFG.grow*(m.lv-1))*CFG.stageMul[b.stage],s={hp:Math.round(b.baseHp*k),atk:Math.round(b.baseAtk*k),def:Math.round(b.baseDef*k),crit:CFG.baseCrit};
- for(const id of [eq.w,eq.a]){const i=id&&(typeof id==='object'?id:item(S,id));if(i)s[i.st]+=itemVal(i)}s.crit=Math.min(CFG.critCap,s.crit);return s}
+ for(const id of [eq.w,eq.a]){const i=id&&(typeof id==='object'?id:item(S,id));if(i)s[i.st]+=itemVal(i)}
+ if(S.party.includes(m.uid))for(const o of S.mons)if(!S.party.includes(o.uid))for(const id of [o.eq.w,o.eq.a]){const i=id&&item(S,id);if(i&&tags(i).includes('おうえん')&&![eq.w,eq.a].some(e=>e&&(e.id||e)===id))s[i.st]+=itemVal(i)/2}
+ for(const k of ['hp','atk','def'])s[k]=Math.round(s[k]);s.crit=Math.min(CFG.critCap,s.crit);return s}
 const STN={hp:'HP',atk:'攻撃',def:'防御',crit:'会心'};
 function diff(S,m,it){const a=stats(S,m),b=stats(S,m,{...m.eq,[it.slot]:it});return Object.keys(STN).map(k=>({k,d:Math.round((b[k]-a[k])*10)/10})).filter(x=>x.d)}
 const PRE=['みならいの','はがねの','疾風の','灼熱の','氷結の','雷鳴の','竜王の','星くずの'],NOUN={atk:['剣','大槌','牙','双爪'],hp:['首飾り','命の腕輪','果実の守り'],def:['鱗鎧','盾','かぶと'],crit:['鷹の目','羽飾り','狙いの指輪']};
@@ -312,6 +321,49 @@ const clampHp=S=>S.mons.forEach(m=>m.hp=Math.min(m.hp,stats(S,m).hp));
 function equip(S,m,id){const i=item(S,id),o=owner(S,id);if(o)o.eq[i.slot]=null;m.eq[i.slot]=id;clampHp(S)}
 function unequip(S,id){const o=owner(S,id);if(o)o.eq[item(S,id).slot]=null;clampHp(S)}
 const upgrade=(S,id,n=1)=>{const i=item(S,id);i.plus+=n;return i};
+/* =====================================================================
+   4b. 階層主撃破後の3択（Pick One of Three）
+   ・特別な力は、装備の名前に付く印【…】で表す。保存する項目は増やさない
+   ・候補は撃破回数などから毎回同じ結果になる乱数で決める（保存不要・引き直し不可）
+   候補の追加は PICKS に1件足すだけ。num:1 は「数値だけ」の候補
+   ===================================================================== */
+const ABIL={'かばう':'敵の攻撃を この子が ぜんぶ ひきうける','こうたい':'たおれると、控えで いちばん強い子が かわりに 出る','まなび':'階層主の前の ドリルで、1問でも せいかいすれば シールドが つく','おうえん':'控えの子に つけると、パーティー全員に 半分の力が とどく','わかちあい':'祝福チャレンジの 強化が、パーティーの ほかの装備にも 半分 とどく','きゅうしゅう':'あたえたダメージの 15%ぶん HPを 回復する'};
+Object.keys(STRONG).forEach(l=>ABIL[l]=`攻撃に「${l}」の 相性も 使える（いい方を 自動で えらぶ）`);
+const tagMemo=new Map();
+function tags(i){if(!i||!i.name.includes('【'))return[];let t=tagMemo.get(i.name);if(!t)tagMemo.set(i.name,t=[...i.name.matchAll(/【(.+?)】/g)].map(x=>x[1]).filter(x=>ABIL[x]));return t}
+const monTags=(S,m)=>[m.eq.w,m.eq.a].flatMap(id=>id?tags(item(S,id)):[]);
+const teamHas=(S,t)=>team(S).some(m=>monTags(S,m).includes(t));
+const atkLines=(S,m)=>[M[m.sp].line,...monTags(S,m).filter(t=>STRONG[t])];
+const TAG_MAX=2,canTag=(i,t)=>tags(i).length<TAG_MAX&&!tags(i).includes(t);
+const gear=(slot,st,k,name)=>f=>({slot,st,base:Math.round(CFG.item[st](f)*k*10)/10,plus:0,f,name});
+const tagPick=(id,kind,title,t)=>({id,form:'祝福',kind,can:S=>S.items.some(i=>canTag(i,t)),make:()=>({title,desc:`持っている装備 1つに【${t}】を つける。${ABIL[t]}`,tag:t})});
+const gearPick=(id,kind,g,desc,num)=>({id,form:'装備品',kind,num,can:()=>true,make:(_,f)=>{const it=g(f);return{title:it.name,desc:desc||ABIL[tags(it)[0]],it}}});
+const PICKS=[
+ {id:'elemSword',form:'装備品',kind:'弱点',can:()=>true,make:(R,f)=>{const l=R(Object.keys(STRONG)),it=gear('w','atk',.9,`${l}の剣【${l}】`)(f);return{title:it.name,desc:ABIL[l],it}}},
+ {id:'elemBless',form:'祝福',kind:'弱点',can:S=>S.items.some(i=>tags(i).length<TAG_MAX),make:(R,f,S)=>{const l=R(Object.keys(STRONG).filter(l=>S.items.some(i=>canTag(i,l))));return{title:`${l}の祝福`,desc:`持っている装備 1つに【${l}】を つける。${ABIL[l]}`,tag:l}}},
+ gearPick('leftSword','装備枠',gear('a','atk',.6,'左手の剣'),'アクセサリの枠に つけられる ぶき。二刀流に なれる'),
+ tagPick('cheer','装備枠','おうえんの祝福','おうえん'),
+ gearPick('guard','役割',gear('w','def',1.3,'まもりの大盾【かばう】')),
+ tagPick('drain','役割','きゅうしゅうの祝福','きゅうしゅう'),
+ gearPick('study','ドリル',gear('a','def',.9,'まなびの帽子【まなび】')),
+ tagPick('share','ドリル','わかちあいの祝福','わかちあい'),
+ gearPick('relief','編成',gear('a','hp',.9,'こうたいの鈴【こうたい】')),
+ {id:'train',form:'祝福',kind:'編成',can:S=>S.mons.length>3,make:()=>({title:'控えの とっくん',desc:'控えの全員が、パーティーの 平均Lvまで いっきに 育つ',run(S,ev){const a=Math.round(team(S).reduce((s,m)=>s+m.lv,0)/3);for(const m of S.mons)if(!S.party.includes(m.uid)&&m.lv<a){let n=CFG.xpNeed(m.lv)-m.xp;for(let l=m.lv+1;l<a;l++)n+=CFG.xpNeed(l);gainXp(S,m,n,ev)}}})},
+ {id:'call',form:'祝福',kind:'編成',can:S=>WILD.some(b=>!S.dex[b.id]),make:(R,f,S)=>{const b=R(WILD.filter(b=>!S.dex[b.id]));return{title:'仲間の呼び声',desc:`まだ いない「${b.name}」（${b.line}）が すぐに 控えに くわわる`,run(S){addMon(S,b.id,joinLv(S))}}}},
+ gearPick('master','数値',gear('w','atk',1.4,'名工の大剣'),'とても強い ぶき（特別な力は なし）',1),
+ {id:'polish',form:'祝福',kind:'数値',num:1,can:S=>S.items.length>0,make:()=>({title:'みがきの祝福',desc:'パーティーが つけている装備が すべて +2',run(S){for(const m of team(S))for(const id of [m.eq.w,m.eq.a])if(id)upgrade(S,id,2)}})}
+];
+function seeded(n){return()=>{n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function pickThree(S,f){/* 種類は3つとも別。装備品と祝福を必ず混ぜる */
+ const rand=seeded(f*7919+S.bossKills*104729+S.deaths*1299709+S.nid*15485863),R=a=>a[Math.floor(rand()*a.length)],ok=PICKS.filter(c=>c.can(S));
+ for(;;){const pool=ok.slice(),out=[];while(out.length<3){const c=R(pool);out.push(c);for(let i=pool.length-1;i>=0;i--)if(pool[i].kind===c.kind)pool.splice(i,1)}
+  if(new Set(out.map(c=>c.form)).size>1||!ok.some(c=>c.form==='祝福'))return out.map(c=>({id:c.id,form:c.form,kind:c.kind,num:!!c.num,...c.make(R,f,S)}))}}
+/* target：装備品なら付ける仲間の uid（0＝もちもの）、印なら装備の id */
+function applyPick(S,c,target){const ev=[];if(c.it){const it={id:S.nid++,...c.it};S.items.push(it);const m=mon(S,target);if(m)equip(S,m,it.id)}
+ else if(c.tag){const i=item(S,target);if(!i||!canTag(i,c.tag))throw new Error('印を付けられない装備');i.name+=`【${c.tag}】`;clampHp(S)}
+ else c.run(S,ev);S.queue.shift();return ev}
+/* 祝福チャレンジの強化 */
+function blessUp(S,id,n){const i=upgrade(S,id,n),h=Math.floor(n/2);if(h&&teamHas(S,'わかちあい'))for(const m of team(S))for(const x of [m.eq.w,m.eq.a])if(x&&x!==id)upgrade(S,x,h);return i}
 const isBoss=f=>f%CFG.bossEvery===0;
 function spawn(S){const f=S.floor,boss=isBoss(f),two=WILD.filter(m=>m.stage>1),pool=boss&&two.length?two:WILD.filter(m=>m.stage===1||f>=CFG.stage2Floor);
  const b=pick(pool),k=Math.pow(CFG.floorPow,f-1)*CFG.stageMul[b.stage],hp=Math.round(b.baseHp*k*(boss?CFG.bossHp:1));
@@ -321,11 +373,12 @@ function spawn(S){const f=S.floor,boss=isBoss(f),two=WILD.filter(m=>m.stage>1),p
 function hitDmg(atk,def,crit,aff=1){const c=Math.random()*100<crit;return{crit:c,aff,dmg:Math.max(1,Math.round(Math.max(1,atk*(.9+Math.random()*.2)-def*.6)*aff*(c?2:1)))}}
 function act(S){/* 1行動。戻り値は画面用の出来事 */
  const B=S.battle,P=team(S);while(B.turn<3&&P[B.turn].hp<=0)B.turn++;
- if(B.turn<3){const i=B.turn++,m=P[i],s=stats(S,m),h=hitDmg(s.atk*B.mul,B.def,s.crit,affinity(M[m.sp].line,M[B.sp].line));B.hp=Math.max(0,B.hp-h.dmg);return{side:0,i,line:M[m.sp].line,name:M[m.sp].name,skill:pick(SKILLS[M[m.sp].line]||['たいあたり']),...h,win:B.hp<=0}}
- B.turn=0;const i=pick([0,1,2].filter(j=>P[j].hp>0)),m=P[i],h=hitDmg(B.atk,stats(S,m).def,CFG.baseCrit,affinity(M[B.sp].line,M[m.sp].line)),block=Math.min(B.shield,h.dmg);
- B.shield-=block;m.hp=Math.max(0,m.hp-(h.dmg-block));const lose=P.every(x=>x.hp<=0);
+ if(B.turn<3){const i=B.turn++,m=P[i],s=stats(S,m),foe=M[B.sp].line,line=atkLines(S,m).reduce((a,b)=>affinity(b,foe)>affinity(a,foe)?b:a),h=hitDmg(s.atk*B.mul,B.def,s.crit,affinity(line,foe)),heal=monTags(S,m).includes('きゅうしゅう')?Math.min(s.hp-m.hp,Math.round(Math.min(B.hp,h.dmg)*.15)):0;m.hp+=heal;B.hp=Math.max(0,B.hp-h.dmg);return{side:0,i,heal,line,name:M[m.sp].name,skill:pick(SKILLS[M[m.sp].line]||['たいあたり']),...h,win:B.hp<=0}}
+ B.turn=0;const alive=[0,1,2].filter(j=>P[j].hp>0),guard=alive.filter(j=>monTags(S,P[j]).includes('かばう')),i=pick(guard.length?guard:alive),m=P[i],h=hitDmg(B.atk,stats(S,m).def,CFG.baseCrit,affinity(M[B.sp].line,M[m.sp].line)),block=Math.min(B.shield,h.dmg);
+ B.shield-=block;m.hp=Math.max(0,m.hp-(h.dmg-block));let sub=null;if(m.hp<=0&&monTags(S,m).includes('こうたい')){const b=S.mons.filter(x=>x.hp>0&&!S.party.includes(x.uid)).sort((a,b)=>b.lv-a.lv)[0];if(b){S.party[i]=b.uid;clampHp(S);sub=M[b.sp].name}}
+ const lose=team(S).every(x=>x.hp<=0);
  if(lose){S.deaths++;S.battle=null;S.queue=[{k:'death',step:'pick'}]}
- return{side:1,i,line:M[B.sp].line,name:M[B.sp].name,target:M[m.sp].name,skill:pick(SKILLS[M[B.sp].line]||['たいあたり']),...h,block,ko:m.hp<=0,lose}}
+ return{side:1,i,line:M[B.sp].line,name:M[B.sp].name,target:M[m.sp].name,skill:pick(SKILLS[M[B.sp].line]||['たいあたり']),...h,block,ko:m.hp<=0,sub,lose}}
 function gainXp(S,m,n,ev){m.xp+=n;while(m.xp>=CFG.xpNeed(m.lv)){m.xp-=CFG.xpNeed(m.lv);const o=stats(S,m).hp;m.lv++;if(m.hp>0)m.hp+=stats(S,m).hp-o;ev.push({t:'lv',m})}
  for(let b=M[m.sp];b.evolvesTo&&M[b.evolvesTo]&&m.lv>=b.evolveLv;b=M[m.sp]){const o=stats(S,m).hp;m.sp=b.evolvesTo;S.dex[m.sp]=1;if(m.hp>0)m.hp+=stats(S,m).hp-o;ev.push({t:'evo',m,from:b.id,to:m.sp})}}
 function win(S){const B=S.battle,f=S.floor,ev=[];let xp=CFG.xpGain(f)*(B.boss?CFG.bossXp:1);
@@ -335,15 +388,15 @@ function win(S){const B=S.battle,f=S.floor,ev=[];let xp=CFG.xpGain(f)*(B.boss?CF
  for(const m of S.mons){const h=stats(S,m).hp;m.hp=m.hp<=0?Math.ceil(h/2):Math.min(h,m.hp+Math.round(h*CFG.rest))}
  if(chance(CFG.drop))S.queue.unshift({k:'drop',it:makeItem(S,f)});
  if(chance(CFG.bless))S.queue.push({k:'bless',n:0});
- if(B.boss){S.bossKills++;S.queue.push({k:'clear',f})}
+ if(B.boss){S.bossKills++;S.queue.unshift({k:'clear',f})}
  S.battle=null;S.floor++;S.best=Math.max(S.best,S.floor);return ev}
 const joinLv=S=>Math.max(1,Math.round(team(S).reduce((s,m)=>s+m.lv,0)/3)-1);
 function takeDrop(S,it,m){if(m){S.items.push(it);equip(S,m,it.id)}S.queue.shift()}
 function takeJoin(S,sp,yes){if(yes)addMon(S,sp,joinLv(S));S.queue.shift()}
 function gateTypes(S){const a=courseType(S),b=courseType(S,[a]);return[a,b,reviewType(S)]}
-function endGate(S,ok){S.buff={mul:1+ok*.1*CFG.course[S.course],shield:ok===3,ok};S.queue.shift()}
+function endGate(S,ok){S.buff={mul:1+ok*.1*CFG.course[S.course],shield:ok===3||(ok>0&&teamHas(S,'まなび')),ok};S.queue.shift()}
 function restart(S){S.queue=[];S.floor=1;S.battle=null;S.buff=null;S.mons.forEach(m=>m.hp=stats(S,m).hp)}
-function swap(S,a,b){const i=S.party.indexOf(a);if(i>=0&&!S.party.includes(b))S.party[i]=b}
+function swap(S,a,b){const i=S.party.indexOf(a);if(i>=0&&!S.party.includes(b)){S.party[i]=b;clampHp(S)}}
 /* 次の階の準備。階層主の前はドリルゲートを積む */
 function prepare(S){if(isBoss(S.floor)&&!S.buff)S.queue.push({k:'gate',types:gateTypes(S),i:0,ok:0});else spawn(S)}
 
@@ -369,8 +422,8 @@ function simulate(floors,skill=.8,S=newState()){let clear=0,acts=0,restarts=0,fi
   if(q){if(q.k==='drop'){let m=null,g=0;for(const x of team(S)){const o=item(S,x.eq[q.it.slot]),v=o?(o.st===q.it.st?itemVal(q.it)-itemVal(o):0):99;if(v>g){g=v;m=x}}takeDrop(S,q.it,m)}
    else if(q.k==='join')takeJoin(S,q.sp,true);
    else if(q.k==='gate'){let ok=0;q.types.forEach(t=>ok+=quiz(t));endGate(S,ok)}
-   else if(q.k==='bless'){ensureGear(S);let n=0;while(n<CFG.blessMax&&quiz(courseType(S)))n++;upgrade(S,pick(S.items).id,n);S.queue.shift()}
-   else if(q.k==='clear')S.queue.shift();
+   else if(q.k==='bless'){ensureGear(S);let n=0;while(n<CFG.blessMax&&quiz(courseType(S)))n++;blessUp(S,pick(S.items).id,n);S.queue.shift()}
+   else if(q.k==='clear'){const c=pick(pickThree(S,q.f));applyPick(S,c,c.it?pick([...S.party,0]):c.tag?pick(S.items.filter(i=>canTag(i,c.tag))).id:0)}
    else if(q.k==='death'){reach.push(S.floor);ensureGear(S);upgrade(S,best());let ok=0;for(let i=0;i<3;i++)ok+=quiz(courseType(S));if(ok===3)upgrade(S,best());restart(S);restarts++;if(S.floor!==1||team(S).some(m=>m.hp<=0))blocked++}}
   else if(!S.battle)prepare(S);
   else{acts++;const e=act(S);if(e.win){win(S);clear++;if(S.bossKills&&!firstBoss)firstBoss={acts,deaths:S.deaths,lv:Math.round(team(S).reduce((s,m)=>s+m.lv,0)/3)}}}
@@ -391,13 +444,41 @@ function testChart(){/* 画面に出す表そのものを読み取り、各マ�
  for(const tr of rows){const a=tr.querySelector('th').textContent;[...tr.querySelectorAll('td')].forEach((td,i)=>{n++;const d=cols[i],A=MONSTERS.find(m=>m.line===a),D=MONSTERS.find(m=>m.line===d);if(!A||!D)return err.push(`見出し ${a}/${d}`);
   const S=newState();S.mons.forEach(m=>m.sp=A.id);S.battle={sp:D.id,boss:false,hp:9999,max:9999,atk:50,def:5,turn:0,mul:1,shield:0};const k=act(S).aff;if(K[td.textContent]!==k)err.push(`${a}→${d} 表示${td.textContent} 計算×${k}`)})}
  if(n!==49||rows.length!==7||new Set(cols).size!==7||new Set(rows.map(t=>t.querySelector('th').textContent)).size!==7)err.push('マスの数 '+n);return{n,err}}
+function testPicks(){/* 候補の条件と、13種の効果 */
+ const err=[],is=(n,c)=>{if(!c)err.push(n)},seen=new Set(),shape=S=>JSON.stringify([Object.keys(S).sort(),[...new Set(S.items.map(i=>Object.keys(i).sort().join()))],[...new Set(S.mons.map(m=>Object.keys(m).sort().join()))]]);
+ is('数値だけの候補が1/3超',PICKS.filter(c=>c.num).length<=PICKS.length/3);
+ const N=3000;for(let n=0;n<N;n++){const S=newState();S.bossKills=n;S.deaths=n%7;const f=10*(1+n%5);if(n%4){for(let i=0;i<n%4;i++)S.items.push(makeItem(S,f))}if(n%3)addMon(S,pick(WILD).id,3);
+  const c=pickThree(S,f);c.forEach(x=>seen.add(x.id));if(c.length!==3||new Set(c.map(x=>x.kind)).size!==3)err.push('同じ種類が出た '+c.map(x=>x.kind));if(c.filter(x=>x.num).length>1)err.push('数値だけが2つ以上');
+  if(JSON.stringify(pickThree(JSON.parse(JSON.stringify(S)),f))!==JSON.stringify(c))err.push('読み込み直しで候補が変わる')}
+ is('出ない候補がある',seen.size===PICKS.length);
+ const base=()=>{const S=newState();S.items.push(makeItem(S,5));equip(S,team(S)[0],S.items[0].id);addMon(S,'koroishi',1);S.queue=[{k:'clear',f:10}];return S},R=a=>a[0],want=shape(base());
+ for(const p of PICKS){const S=base(),c=p.make(R,10,S);applyPick(S,c,c.it?S.party[1]:S.items[0].id);is(p.id+' で保存の形が変わる',shape(S)===want&&!S.queue.length)}
+ const give=(S,m,t,slot='a',st='def')=>{const i={id:S.nid++,slot,st,base:10,plus:0,f:1,name:'試し'+(t?`【${t}】`:'')};S.items.push(i);equip(S,m,i.id);return i},fight=(S,sp,o)=>S.battle={sp,boss:false,hp:9999,max:9999,atk:50,def:5,turn:0,mul:1,shield:0,...o};
+ let S=base();give(S,team(S)[0],'みず');fight(S,'koroishi');let e=act(S);is('属性の追加',e.aff===1.5&&e.line==='みず');fight(S,'mokumo');e=act(S);is('元の属性も使う',e.aff===1.5&&e.line==='ほのお');
+ S=base();give(S,team(S)[2],'かばう');for(let i=0;i<30;i++){S.mons.forEach(m=>m.hp=9999);fight(S,'mokumo',{turn:3});if(act(S).i!==2)err.push('かばう')}
+ S=base();give(S,team(S)[0],'かばう');give(S,team(S)[0],'こうたい','w');fight(S,'mokumo',{turn:3,atk:9999});e=act(S);is('こうたい',e.ko&&e.sub==='コロイシ'&&!e.lose&&M[team(S)[0].sp].id==='koroishi');
+ S=base();S.queue=[{}];endGate(S,1);is('まなび無し',!S.buff.shield);give(S,team(S)[0],'まなび');S.queue=[{}];endGate(S,1);is('まなび',S.buff.shield);S.queue=[{}];endGate(S,0);is('まなび0問',!S.buff.shield);
+ S=base();const a0=stats(S,team(S)[1]).def;give(S,S.mons[3],'おうえん');is('おうえん',stats(S,team(S)[1]).def===a0+5);
+ S=base();const x=give(S,team(S)[1],'わかちあい'),y=S.items[0];blessUp(S,y.id,10);is('わかちあい',y.plus===10&&x.plus===5);
+ S=base();team(S)[0].hp=1;give(S,team(S)[0],'きゅうしゅう');fight(S,'pikamushi');e=act(S);is('きゅうしゅう',e.heal===Math.round(e.dmg*.15)&&team(S)[0].hp===1+e.heal);
+ S=base();const w0=stats(S,team(S)[0]).atk;const l=PICKS.find(p=>p.id==='leftSword').make(R,10);applyPick(S,l,S.party[0]);is('左手の剣',stats(S,team(S)[0]).atk===w0+itemVal(l.it));
+ return{N,err:[...new Set(err)]}}
+async function testPickScreen(){/* 本物の画面と進行ループで、3つ出ること・選ぶまで止まることを見る（保存はしない） */
+ const err=[],is=(n,c)=>{if(!c)err.push(n)},L=$('sys');locked=true;S=newState();S.speed=8;S.floor=10;S.items.push(makeItem(S,5));spawn(S);S.battle.hp=1;S.battle.def=0;S.mons.forEach(m=>{m.lv=30;m.sp='kagebon';m.hp=stats(S,m).hp});
+ render();main();const until=async(f,ms)=>{for(let t=0;t<ms;t+=50){if(f())return true;await sleep(50)}return false};
+ is('3択が出ない',await until(()=>L.querySelectorAll('.p3').length===3,6000));if(err.length)return err;
+ const snap=()=>JSON.stringify(S),a=snap();is('選ぶ前に決定できる',L.querySelector('#pGo').disabled);await sleep(1600);is('選ぶ前に進んだ',a===snap()&&S.queue[0].k==='clear'&&!S.battle&&L.querySelectorAll('.p3').length===3);
+ S.queue.length=1;L.querySelector('.p3').click();L.querySelector('#pGo').click();await until(()=>L.querySelector('.pt')||S.battle,1500);const t=L.querySelector('.pt');if(t)t.click();
+ is('選んでも進まない',await until(()=>S.battle&&S.floor===11,5000));paused=true;await sleep(300);L.classList.remove('on');return err}
 const median=a=>a.slice().sort((x,y)=>x-y)[Math.floor(a.length/2)];
 function testBalance(runs=60){const r=[];for(let i=0;i<runs;i++){const f=simulate(120).firstBoss;r.push(f||{deaths:99,lv:0})}return{deaths:median(r.map(x=>x.deaths)),lv:median(r.map(x=>x.lv)),inRange:r.filter(x=>x.deaths>=3&&x.deaths<=6).length,runs}}
-function runTests(){const out=[];let ok=true;
+async function runTests(){const out=[];let ok=true;
  const d=testDrills(100);ok=ok&&!d.err.length;out.push(`(a) ドリル ${d.types}タイプ×100問＝${d.total}問：${d.err.length?'NG '+d.err.length+'件\n'+d.err.slice(0,10).join('\n'):'OK（正解は選択肢にちょうど1つ）'}`);
  try{const s=simulate(200),g=s.deaths>0&&s.restarts===s.deaths&&!s.blocked;ok=ok&&g;out.push(`(b) シミュレーション ${s.clear}階分：${g?'OK':'NG'}\n　死亡 ${s.deaths}回／再出発 ${s.restarts}回／最高 ${s.best}階／階層主撃破 ${s.bossKills}回\n　最初の階層主撃破まで：死亡 ${s.firstBoss?s.firstBoss.deaths+'回・平均Lv'+s.firstBoss.lv:'未撃破'}\n　仲間 ${s.mons}匹／Lv ${s.lv.join('・')}／到達階 ${s.reach.join(',')}`)}catch(e){ok=false;out.push('(b) NG エラー: '+e.message)}
  const f=testAffinity();ok=ok&&!f.err.length;out.push(`(c) 属性相性 49通り（×1.5が${f.n[1.5]}・×0.75が${f.n[.75]}・×1が${f.n[1]}）味方と敵の両方：${f.err.length?'NG\n'+f.err.join('\n'):'OK'}`);
  try{const b=testBalance(),g=b.deaths>=3&&b.deaths<=6;ok=ok&&g;out.push(`(d) 難しさ ${b.runs}回試行：${g?'OK':'NG'}\n　最初の階層主撃破まで 死亡の中央値 ${b.deaths}回（3〜6回に入ったのは ${b.inRange}/${b.runs}）／撃破時の平均Lv 中央値 ${b.lv}`)}catch(e){ok=false;out.push('(d) NG エラー: '+e.message)}
+ const k=testPicks();ok=ok&&!k.err.length;out.push(`(f) 3択の候補 ${k.N}回：${k.err.length?'NG\n'+k.err.join('\n'):`OK（毎回3つ・種類はすべて別・数値だけは最大1つ）\n　候補 ${PICKS.length}種（うち数値だけ ${PICKS.filter(c=>c.num).length}種）の効果と、保存の形が変わらないことも確認`}`);
+ let g;try{g=await testPickScreen()}catch(e){g=['エラー: '+e.message]}ok=ok&&!g.length;out.push(`(g) 3択の画面：${g.length?'NG\n'+g.join('\n'):'OK（階層主撃破で3択が出る・選ぶまで戦闘が止まる・選ぶと進む）'}`);
  const c=testChart();ok=ok&&!c.err.length;out.push(`(e) 弱点表の表示 ${c.n}マス：${c.err.length?'NG\n'+c.err.join('\n'):'OK（すべて相性計算と一致）'}`);
  document.title=(ok?'✅ TEST OK':'❌ TEST NG')+'｜無限迷宮ドリル';console.log(document.title+'\n'+out.join('\n'));window.TEST_RESULT={ok,out};
  document.getElementById('app').innerHTML=`<h1 style="font-size:22px">${ok?'テスト OK':'テスト NG'}</h1><pre></pre>`;document.querySelector('pre').textContent=out.join('\n\n')}
@@ -423,7 +504,7 @@ function render(){
  document.documentElement.style.setProperty('--bt',.2/S.speed+'s');
  /* 部品ごとに変わった時だけ作り直す（演出の途中で消さないため） */
  if(nP!==sigP){sigP=nP;
-  $('party').innerHTML=P.map(m=>`<div class="card">${art(m.sp)}<div class="nm">${M[m.sp].name}</div>${chip(M[m.sp].line)}<div class="lv">Lv ${m.lv}　<span></span></div>${BAR}<div class="bar xp"><i></i></div><div class="xpt"></div>${['w','a'].map(k=>{const i=item(S,m.eq[k]);return i?`<button class="eq" data-act="item" data-id="${i.id}">${itemTxt(i)}<br><small>${valTxt(i)}</small></button>`:`<div class="eq none">${k==='w'?'ぶき':'アクセサリ'}<br>なし</div>`}).join('')}</div>`).join('');
+  $('party').innerHTML=P.map(m=>`<div class="card">${art(m.sp)}<div class="nm">${M[m.sp].name}</div>${atkLines(S,m).filter((l,i,a)=>a.indexOf(l)===i).map(chip).join(' ')}<div class="lv">Lv ${m.lv}　<span></span></div>${BAR}<div class="bar xp"><i></i></div><div class="xpt"></div>${['w','a'].map(k=>{const i=item(S,m.eq[k]);return i?`<button class="eq" data-act="item" data-id="${i.id}">${itemTxt(i)}<br><small>${valTxt(i)}</small></button>`:`<div class="eq none">${k==='w'?'ぶき':'アクセサリ'}<br>なし</div>`}).join('')}</div>`).join('');
   P.forEach((m,i)=>$('u'+i).innerHTML=BAR+art(m.sp))}
  if(nF!==sigF){sigF=nF;
   $('foe').innerHTML=B?`<div class="nm">${B.boss?'階層主 ':''}${M[B.sp].name} ${chip(M[B.sp].line)}</div>${BAR}${art(B.sp)}`:''}
@@ -460,19 +541,21 @@ async function doAct(){
  await sleep(CFG.actMs*.3/S.speed);
  anim(to,e.crit?'shakeX':'shake');fxHit(to,e);pop(to,e.block&&e.block>=e.dmg?'ガード':e.dmg,e.crit?'crit':e.side?'hurt':'');
  log(e.side?`${e.name}の${e.skill}！ ${e.target}に ${e.dmg}${e.crit?'（会心）':''}${affTxt(e)}${e.block?' シールドが '+e.block+' ふせいだ':''}`:`${e.name}の${e.skill}！ ${e.dmg} ダメージ${e.crit?'（会心）':''}${affTxt(e)}`);
- if(e.ko)log(e.target+'は たおれた…','bad');
+ if(e.heal){log(`HPを ${e.heal} すいとった`);add(from,'dmg heal',dur(700,300),'+'+e.heal)}
+ if(e.ko)log(e.target+'は たおれた…','bad');if(e.sub)log(`${e.sub}が かわりに とびだした！`,'hi');
  if(e.win)$('foe').classList.add('dead');else render();
  await sleep(CFG.actMs*.7/S.speed);$('skill').classList.remove('on');
  if(ev){for(const x of ev){
    if(x.t==='win')log(`${M[x.sp].name}を たおした！ 経験値 ${x.xp}`,'hi');
    if(x.t==='dup')log(`${M[x.sp].name}は もう仲間にいる。経験値ボーナス +${x.x}`,'hi')}
   render();new Set(ev.filter(x=>x.t==='lv').map(x=>S.party.indexOf(x.m.uid))).forEach(i=>{if(i<0)return;const m=team(S)[i];log(`${M[m.sp].name}は Lv${m.lv} になった！`,'hi');fxLevel(i)});
-  for(const x of ev)if(x.t==='evo'){log(`${M[x.from].name}は ${M[x.to].name}に 進化した！`,'hi');await modal(`<div class="flash"></div><p class="evo">しんか おめでとう！</p><div class="evoart">${art(x.to).replace('class="art"','class="art" style="height:100%"')}</div><h3>${M[x.from].name} → ${M[x.to].name}</h3><p>からだも つよさも 大きくなった！</p><button class="big" data-v="ok">やったね！</button>`,S.speed>=4?2500:4000)}}}
+  for(const x of ev)if(x.t==='evo')await celebrate(x)}}
+async function celebrate(x){log(`${M[x.from].name}は ${M[x.to].name}に 進化した！`,'hi');await modal(`<div class="flash"></div><p class="evo">しんか おめでとう！</p><div class="evoart">${art(x.to).replace('class="art"','class="art" style="height:100%"')}</div><h3>${M[x.from].name} → ${M[x.to].name}</h3><p>からだも つよさも 大きくなった！</p><button class="big" data-v="ok">やったね！</button>`,S.speed>=4?2500:4000)}
 
 /* 進行を止める画面。auto(ms) を渡すと自動でも閉じる */
-async function modal(html,auto=0){await gate();const L=$('sys');L.innerHTML=`<div class="box">${html}</div>`;L.classList.add('on');
+async function modal(html,auto=0,open){await gate();const L=$('sys');L.innerHTML=`<div class="box">${html}</div>`;L.classList.add('on');
  return new Promise(res=>{let left=auto,t;const done=v=>{clearInterval(t);L.onclick=null;L.classList.remove('on');L.innerHTML='';res(v)};
-  L.onclick=e=>{const b=e.target.closest('[data-v]');if(b)done(b.dataset.v)};if(auto)t=setInterval(()=>{if(!hold()&&(left-=100)<=0)done('ok')},100)})}
+  L.onclick=e=>{const b=e.target.closest('[data-v]');if(b&&!b.disabled)done(b.dataset.v)};if(open)open(L);if(auto)t=setInterval(()=>{if(!hold()&&(left-=100)<=0)done('ok')},100)})}
 async function ask(id,head){await gate();const q=makeQuestion(id),L=$('sys');
  L.innerHTML=`<div class="box"><p>${head}</p><div class="timer"><i></i></div><div class="q">${q.q}</div><div class="ch">${q.choices.map((c,i)=>`<button data-i="${i}">${c}</button>`).join('')}</div><div class="fb" aria-live="polite"></div></div>`;L.classList.add('on');
  const bs=[...L.querySelectorAll('.ch button')],bar=L.querySelector('.timer i'),end=performance.now()+CFG.limitSec*1000;
@@ -480,6 +563,7 @@ async function ask(id,head){await gate();const q=makeQuestion(id),L=$('sys');
  const ok=got===q.ans;record(S,id,ok);save();bs.forEach(b=>b.disabled=true);bs[q.ans].classList.add('ok');if(got>=0&&!ok)bs[got].classList.add('ng');
  L.querySelector('.fb').textContent=ok?'せいかい！':got<0?'時間ぎれ。正解は みどりの答え':'おしい！ 正解は みどりの答え';
  await sleep(ok?900:2400);L.classList.remove('on');return ok}
+const KIND={'弱点':'#ff9d6b','装備枠':'#8fc7ff','役割':'#8fe0a4','ドリル':'#ffd65c','編成':'#c9b2ff','数値':'#c3cad9'};
 const swapBtn='<button class="big s" data-act="swap">パーティーを入れ替える</button>';
 const pickItem=title=>modal(`${title}${S.items.slice().sort((a,b)=>!!owner(S,b.id)-!!owner(S,a.id)).map(i=>{const o=owner(S,i.id),n={...i,plus:i.plus+1};return`<button class="pick" data-v="${i.id}"><span><b>${itemTxt(i)}</b><small>${o?M[o.sp].name:'もちもの'}　${valTxt(i)} → <span class="p">${valTxt(n)}</span></small></span></button>`}).join('')}${swapBtn}`);
 const HANDLE={
@@ -487,14 +571,20 @@ const HANDLE={
   const m=mon(S,+v);takeDrop(S,q.it,m);log(m?`${M[m.sp].name}が ${q.it.name}を 装備した`:`${q.it.name}を 捨てた`)},
  async join(q){const n=M[q.sp].name,v=await modal(`<h3>${n}が 仲間に なりたそう！</h3><div style="height:110px">${art(q.sp).replace('class="art"','class="art" style="height:100%"')}</div><p class="note">仲間にすると 控えに入り、図鑑に のります</p><button class="big" data-v="1">仲間にする</button><button class="big s" data-v="0">見送る</button>`);
   takeJoin(S,q.sp,v==='1');log(v==='1'?`${n}が 仲間になった！（控え・図鑑に登録）`:`${n}は 帰っていった`,'hi')},
- async gate(q){if(!q.i)await modal(`<h3>${S.floor}階の 階層主が いる！</h3><p>ドリル3問で パワーアップ。<br>1問せいかいごとに 攻撃 +${Math.round(10*CFG.course[S.course])}%、<br>全問せいかいで シールドも つく</p><button class="big" data-v="go">ドリルを はじめる</button>${swapBtn}`);
+ async gate(q){if(!q.i)await modal(`<h3>${S.floor}階の 階層主が いる！</h3><p>ドリル3問で パワーアップ。<br>1問せいかいごとに 攻撃 +${Math.round(10*CFG.course[S.course])}%、<br>${teamHas(S,'まなび')?'1問でも せいかいすれば':'全問せいかいで'} シールドも つく</p><button class="big" data-v="go">ドリルを はじめる</button>${swapBtn}`);
   while(q.i<3){const ok=await ask(q.types[q.i],`階層主の前の ドリル　${q.i+1} / 3${q.i===2?'（ふくしゅう）':''}`);q.i++;if(ok)q.ok++;save()}
   endGate(S,q.ok);log(`ドリル ${q.ok}問せいかい！ 攻撃 +${Math.round((S.buff.mul-1)*100)}%${S.buff.shield?'＋シールド':''}`,'hi')},
  async bless(q){ensureGear(S);if(!item(S,q.id))q.id=pick(S.items).id;save();render();
   if(!q.on){await modal(`<h3>祝福の いずみ</h3><p>れんぞく せいかい チャレンジ！<br>まちがえるまで、さいだい${CFG.blessMax}問。<br>せいかい1問ごとに<br><b class="val">${itemTxt(item(S,q.id))}</b> が +1</p><button class="big" data-v="go">ちょうせん！</button>`);q.on=1;save()}
   while(!q.end&&q.n<CFG.blessMax){const ok=await ask(courseType(S),`祝福チャレンジ　${q.n}問 れんぞく せいかい中<br>（さいだい${CFG.blessMax}問）`);if(ok)q.n++;else q.end=1;save()}
-  const i=upgrade(S,q.id,q.n);S.queue.shift();save();log(`祝福で ${itemTxt(i)} に なった（+${q.n}）`,'hi');await modal(`<h3>${q.n>=CFG.blessMax?'チャレンジ 大せいこう！<br>':''}${q.n}問 れんぞく せいかい！</h3><p>${q.n?`<b>${itemTxt(i)}</b>　<span class="val">${valTxt(i)}</span>`:'つぎは がんばろう'}</p><button class="big" data-v="ok">すすむ</button>`,4000)},
- async clear(q){S.queue.shift();save();await modal(`<h3>${q.f}階の 階層主を たおした！</h3><p>まもなく 次の階へ すすみます</p><button class="big" data-v="ok">すすむ</button>${swapBtn}`,5000)},
+  const i=blessUp(S,q.id,q.n);S.queue.shift();save();log(`祝福で ${itemTxt(i)} に なった（+${q.n}）`,'hi');await modal(`<h3>${q.n>=CFG.blessMax?'チャレンジ 大せいこう！<br>':''}${q.n}問 れんぞく せいかい！</h3><p>${q.n?`<b>${itemTxt(i)}</b>　<span class="val">${valTxt(i)}</span>`:'つぎは がんばろう'}</p><button class="big" data-v="ok">すすむ</button>`,4000)},
+ async clear(q){const C=pickThree(S,q.f),go='<button class="big" data-v="ok">これに きめる</button>';let ev;
+  for(let first=1;;first=0){const v=await modal(`<p class="won">${q.f}階の 階層主を たおした！</p><p>ごほうびを <b>1つだけ</b> えらぼう</p>${C.map((c,i)=>`<button class="p3" data-c="${i}" aria-pressed="false" style="--c:${KIND[c.kind]};--w:${first*i*.14}s"><span class="kd"><span>${c.kind}</span><span>${c.form}</span></span><b>${c.title}</b>${c.it?`<span class="val">${c.it.slot==='w'?'ぶき':'アクセサリ'}　${valTxt(c.it)}</span>`:''}<span class="ds">${c.desc}</span></button>`).join('')}<button class="big" id="pGo" data-v="" disabled>1つ えらんでね</button><p class="note">えらばなかった 2つは 消えます</p>${swapBtn}`,0,L=>{const g=L.querySelector('#pGo');L.querySelectorAll('.p3').forEach(b=>b.onclick=()=>{L.querySelectorAll('.p3').forEach(x=>{x.classList.toggle('sel',x===b);x.setAttribute('aria-pressed',x===b)});g.disabled=false;g.dataset.v=b.dataset.c;g.textContent='これに する！'})});
+   const c=C[+v],back='<button class="big s" data-v="back">えらびなおす</button>';let t='0';
+   if(c.it)t=await modal(`<h3>${c.title}</h3><p class="val">${valTxt(c.it)}</p><p class="note">だれに つける？</p>${team(S).map(m=>{const o=item(S,m.eq[c.it.slot]);return`<button class="pick pt" data-v="${m.uid}">${art(m.sp)}<span><b>${M[m.sp].name}</b><small>いま：${o?itemTxt(o)+' '+valTxt(o):'なし'}</small>${diffTxt(m,c.it)}</span></button>`}).join('')}<button class="big s" data-v="0">つけずに もちものへ</button>${back}`);
+   else if(c.tag)t=await modal(`<h3>${c.title}</h3><p>どの装備に【${c.tag}】を つける？</p>${S.items.filter(i=>canTag(i,c.tag)).sort((a,b)=>!!owner(S,b.id)-!!owner(S,a.id)).map(i=>{const o=owner(S,i.id);return`<button class="pick pt" data-v="${i.id}"><span><b>${itemTxt(i)}</b><small>${o?M[o.sp].name+(S.party.includes(o.uid)?'':'（控え）'):'もちもの'}　${valTxt(i)}</small></span></button>`}).join('')}${back}`);
+   if(t==='back')continue;ev=applyPick(S,c,+t);save();render();log(`ごほうび「${c.title}」を えらんだ！`,'hi');break}
+  for(const x of ev)if(x.t==='evo')await celebrate(x)},
  async death(q){ensureGear(S);save();render();
   if(q.step==='pick'){log(`${S.floor}階で 全員たおれた…`,'bad');const v=await pickItem(`<h3>${S.floor}階で 全員たおれた…</h3><p>でも 強くなって 再出発できる！<br>強化する 装備を 1つ えらんでね</p>`);log(`${itemTxt(upgrade(S,+v))} に 強化した！`,'hi');q.step='offer';save()}
   if(q.step==='offer'){const v=await modal(`<h3>もう1つ 強化する？</h3><p>ドリル3問に 全問せいかいすると<br>もう1つ +1 できるよ</p><button class="big" data-v="1">ドリルに ちょうせん</button><button class="big s" data-v="0">このまま 再出発</button>`);q.step=v==='1'?'drill':'end';q.i=q.ok=0;save()}
@@ -517,7 +607,7 @@ const MARK=k=>k>1?'◎':k<1?'△':'・',kTxt=k=>'×'+(Number.isInteger(k)?k.toFi
 function chartHTML(){const L=Object.keys(STRONG);return`<table class="tc"><thead><tr><th class="cn">攻撃↓<br>相手→</th>${L.map(d=>`<th scope="col">${chip(d)}</th>`).join('')}</tr></thead><tbody>${L.map(a=>`<tr><th scope="row">${chip(a)}</th>${L.map(d=>{const k=affinity(a,d);return`<td class="${k>1?'up':k<1?'dn':''}" aria-label="${a}から${d}へ ${kTxt(k)}">${MARK(k)}</td>`}).join('')}</tr>`).join('')}</tbody></table>`}
 function chartView(){openU(`<h3>弱点表</h3><p class="note">たて：攻撃する側　よこ：相手</p>${chartHTML()}<ul class="lg"><li><b class="val">${MARK(CFG.affUp)}</b>＝ ダメージ ${kTxt(CFG.affUp)}「こうか ばつぐん！」</li><li><b>${MARK(CFG.affDown)}</b>＝ ${kTxt(CFG.affDown)}「いまひとつ」</li><li><b>${MARK(1)}</b>＝ ${kTxt(1)}</li></ul><p class="note">敵の攻撃にも 同じ表が 効きます</p>`)}
 function confView(sure){const wrong=ACTIVE.filter(t=>(S.drill[t.id]||{}).rev>0);openU(`<h3>設定</h3><p>ドリルの コース</p><div class="seg">${Object.keys(COURSE).map(c=>`<button data-act="course" data-id="${c}" class="${S.course===c?'on':''}">${c} ${COURSE[c]}</button>`).join('')}</div><p class="note">A：小1〜2　B：小3〜4　C：小5〜6<br>いつでも 変えられます（つぎの問題から）</p><p class="note">ふくしゅう中：${wrong.length?wrong.map(t=>t.name).join('、'):'なし'}</p>${sure?'<p class="m">仲間も 装備も すべて 消えます。もとに もどせません</p><button class="big d" data-act="reset2">すべて 消して はじめから</button>':'<button class="big d" data-act="reset">データをリセット</button>'}`)}
-function itemView(id){const i=item(S,id);if(!i)return closeU();const o=owner(S,id);openU(`<h3>${itemTxt(i)}</h3><p class="val">${valTxt(i)}</p><p class="note">${o?M[o.sp].name+'が 装備中':'だれも 装備していません'}</p>${team(S).filter(m=>m!==o).map(m=>`<button class="pick" data-act="wear" data-id="${id}" data-m="${m.uid}">${art(m.sp)}<span><b>${M[m.sp].name}に つける</b><small>いま：${item(S,m.eq[i.slot])?itemTxt(item(S,m.eq[i.slot])):'なし'}</small>${diffTxt(m,i)}</span></button>`).join('')}${o?`<button class="big s" data-act="off" data-id="${id}">はずす</button>`:`<button class="big d" data-act="junk" data-id="${id}">捨てる</button>`}`)}
+function itemView(id){const i=item(S,id);if(!i)return closeU();const o=owner(S,id);openU(`<h3>${itemTxt(i)}</h3><p class="val">${valTxt(i)}</p>${tags(i).map(t=>`<p>【${t}】${ABIL[t]}</p>`).join('')}<p class="note">${o?M[o.sp].name+'が 装備中':'だれも 装備していません'}</p>${team(S).filter(m=>m!==o).map(m=>`<button class="pick" data-act="wear" data-id="${id}" data-m="${m.uid}">${art(m.sp)}<span><b>${M[m.sp].name}に つける</b><small>いま：${item(S,m.eq[i.slot])?itemTxt(item(S,m.eq[i.slot])):'なし'}</small>${diffTxt(m,i)}</span></button>`).join('')}${o?`<button class="big s" data-act="off" data-id="${id}">はずす</button>`:`<button class="big d" data-act="junk" data-id="${id}">捨てる</button>`}`)}
 const ACT={
  pause(){paused=!paused;render()},speed(){S.speed=CFG.speeds[(CFG.speeds.indexOf(S.speed)+1)%CFG.speeds.length];save();render()},
  swap(){if(paused||$('sys').classList.contains('on')){selA=selB=null;swapView()}},
