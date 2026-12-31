@@ -393,11 +393,12 @@ function win(S){const B=S.battle,f=S.floor,ev=[];let xp=CFG.xpGain(f)*(B.boss?CF
  if(B.boss){S.bossKills++;S.queue.unshift({k:'clear',f})}
  S.battle=null;S.floor++;S.best=Math.max(S.best,S.floor);return ev}
 const joinLv=S=>Math.max(1,Math.round(team(S).reduce((s,m)=>s+m.lv,0)/3)-1);
-/* 完全下位互換の自動破棄（設定が ON の時だけ、敵のドロップにだけ使う。3択の候補には使わない） */
+/* 完全下位互換の自動破棄（設定が ON の時だけ、敵のドロップにだけ使う。3択の候補には使わない）
+   くらべる相手は、ドロップを付けられるパーティー3人だけ。控えは見ない */
 const isSpecial=i=>i.name.includes('【')||(i.slot==='w')!==(i.st==='atk');/* 印付き、または 左手の剣など枠と能力の組み合わせが特別なもの */
 const power=i=>({[i.st]:itemVal(i)});/* 能力値の一覧（+n 込み）。能力が複数の装備を足す時は、ここで全部返す */
 function isObsolete(S,it){if(isSpecial(it))return false;const need=Object.entries(power(it));
- return S.mons.every(m=>{const now=item(S,m.eq[it.slot]);if(!now)return false;const have=power(now);return need.every(([k,v])=>(have[k]||0)>=v)})}
+ return team(S).every(m=>{const now=item(S,m.eq[it.slot]);if(!now)return false;const have=power(now);return need.every(([k,v])=>(have[k]||0)>=v)})}
 const autoDiscard=(S,it)=>S.autoDrop&&isObsolete(S,it);
 function takeDrop(S,it,m){if(m){S.items.push(it);equip(S,m,it.id)}S.queue.shift()}
 function takeJoin(S,sp,yes){if(yes)addMon(S,sp,joinLv(S));S.queue.shift()}
@@ -471,20 +472,22 @@ function testPicks(){/* 候補の条件と、13種の効果 */
  S=base();team(S)[0].hp=1;give(S,team(S)[0],'きゅうしゅう');fight(S,'pikamushi');e=act(S);is('きゅうしゅう',e.heal===Math.round(e.dmg*.15)&&team(S)[0].hp===1+e.heal);
  S=base();const w0=stats(S,team(S)[0]).atk;const l=PICKS.find(p=>p.id==='leftSword').make(R,10);applyPick(S,l,S.party[0]);is('左手の剣',stats(S,team(S)[0]).atk===w0+itemVal(l.it));
  return{N,err:[...new Set(err)]}}
-function autoCase(){/* 依頼の実例：全員の ぶき が +32・+36・+33（1人は +n 強化込み）、控えは +40。ドロップは +7 */
+function autoCase(){/* 依頼の実例：全員の ぶき が +32・+36・+33（1人は +n 強化込み）、控えは +40。画面の確認では控えを空き枠にする。ドロップは +7 */
  const S=newState();addMon(S,'koroishi',1);[32,36,30.6,40].forEach((v,i)=>{const it={id:S.nid++,slot:'w',st:'atk',base:v,plus:i===2?1:0,f:9,name:'今の剣'+i};S.items.push(it);equip(S,S.mons[i],it.id)});return S}
 const autoItem=(o={})=>({id:9999,slot:'w',st:'atk',base:7,plus:0,f:1,name:'みならいの双爪',...o});
 function testAuto(){const err=[],is=(n,got,want)=>{if(got!==want)err.push(n)},t=(o,f)=>{const S=autoCase();S.autoDrop=true;if(f)f(S);return autoDiscard(S,autoItem(o))};
  is('全員が上位互換なら破棄',t(),true);is('同じ値も破棄',t({base:32}),true);is('1人の値を超える',t({base:33}),false);
  is('+n 込みで比べる',itemVal(autoCase().items[2]),33);is('+n 強化が無ければ残す',t({base:32},S=>S.items[2].plus=0),false);
- is('(a) パーティーに空き',t({},S=>S.mons[1].eq.w=null),false);is('(a) 控えに空き',t({},S=>S.mons[3].eq.w=null),false);
+ is('(a) パーティーに空き',t({},S=>S.mons[1].eq.w=null),false);for(const i of [0,2])is('(a) パーティー'+(i+1)+'人目に空き',t({},S=>S.mons[i].eq.w=null),false);
+ is('控えに空きがあっても破棄',t({},S=>S.mons[3].eq.w=null),true);is('控えの装備が弱くても破棄',t({},S=>S.items[3].base=1),true);
+ is('入れ替え後の3人で判定',t({},S=>{S.mons[3].eq.w=null;swap(S,S.party[0],S.mons[3].uid)}),false);
  is('(b) 印付き',t({name:'みならいの双爪【みず】'}),false);is('(c) 左手の剣',t({slot:'a',name:'左手の剣'},S=>S.mons.forEach(m=>{const i={id:S.nid++,slot:'a',st:'atk',base:99,plus:0,f:1,name:'左手の剣'};S.items.push(i);m.eq.a=i.id})),false);is('(c) ぶき枠の盾',t({st:'def',name:'大盾'}),false);
  const acc=st=>S=>S.mons.forEach(m=>{const i={id:S.nid++,slot:'a',st,base:99,plus:0,f:1,name:'かざり'};S.items.push(i);m.eq.a=i.id});
  is('アクセサリ 同じ能力',t({slot:'a',st:'hp'},acc('hp')),true);is('アクセサリ ちがう能力',t({slot:'a',st:'hp'},acc('def')),false);
  is('OFF',t({},S=>S.autoDrop=false),false);is('既定はOFF',newState().autoDrop,false);return err}
 async function testAutoScreen(){/* 本物のドロップ処理で、ONなら画面なし＋ログ1行、OFFなら従来の画面 */
  const err=[],is=(n,c)=>{if(!c)err.push(n)},L=$('sys');locked=true;
- for(const on of [true,false]){S=autoCase();S.autoDrop=on;S.queue=[{k:'drop',it:autoItem()}];render();$('log').innerHTML='';const n=S.items.length,p=HANDLE.drop(S.queue[0]);await sleep(150);
+ for(const on of [true,false]){S=autoCase();S.mons[3].eq.w=null;S.autoDrop=on;S.queue=[{k:'drop',it:autoItem()}];render();$('log').innerHTML='';const n=S.items.length,p=HANDLE.drop(S.queue[0]);await sleep(150);
   const open=L.classList.contains('on'),logs=[...$('log').children].map(x=>x.textContent);
   if(on)is('ON：画面が出た/ログが違う '+logs,!open&&!S.queue.length&&logs.length===1&&logs[0]==='みならいの双爪（攻撃+7）は 弱いので 捨てた');
   else{is('OFF：画面が出ない',open&&L.querySelectorAll('.pick').length===3&&S.queue.length===1);const b=L.querySelector('[data-v="0"]');if(b)b.click()}
@@ -506,7 +509,7 @@ async function runTests(){const out=[];let ok=true;
  const f=testAffinity();ok=ok&&!f.err.length;out.push(`(c) 属性相性 49通り（×1.5が${f.n[1.5]}・×0.75が${f.n[.75]}・×1が${f.n[1]}）味方と敵の両方：${f.err.length?'NG\n'+f.err.join('\n'):'OK'}`);
  try{const b=testBalance(),g=b.deaths>=3&&b.deaths<=6;ok=ok&&g;out.push(`(d) 難しさ ${b.runs}回試行：${g?'OK':'NG'}\n　最初の階層主撃破まで 死亡の中央値 ${b.deaths}回（3〜6回に入ったのは ${b.inRange}/${b.runs}）／撃破時の平均Lv 中央値 ${b.lv}`)}catch(e){ok=false;out.push('(d) NG エラー: '+e.message)}
  const k=testPicks();ok=ok&&!k.err.length;out.push(`(f) 3択の候補 ${k.N}回：${k.err.length?'NG\n'+k.err.join('\n'):`OK（毎回3つ・種類はすべて別・数値だけは最大1つ）\n　候補 ${PICKS.length}種（うち数値だけ ${PICKS.filter(c=>c.num).length}種）の効果と、保存の形が変わらないことも確認`}`);
- let h=testAuto();try{h=h.concat(await testAutoScreen())}catch(e){h.push('エラー: '+e.message)}ok=ok&&!h.length;const hOut=`(h) 自動破棄：${h.length?'NG\n'+h.join('\n'):'OK（全員が上位互換なら破棄／空き枠・印付き・特殊な種類は破棄しない／OFFなら従来の画面）'}`;
+ let h=testAuto();try{h=h.concat(await testAutoScreen())}catch(e){h.push('エラー: '+e.message)}ok=ok&&!h.length;const hOut=`(h) 自動破棄：${h.length?'NG\n'+h.join('\n'):'OK（パーティー3人が上位互換なら、控えに空きがあっても破棄／3人の誰かに空き枠・印付き・特殊な種類は破棄しない／OFFなら従来の画面）'}`;
  let g;try{g=await testPickScreen()}catch(e){g=['エラー: '+e.message]}ok=ok&&!g.length;out.push(`(g) 3択の画面：${g.length?'NG\n'+g.join('\n'):'OK（階層主撃破で3択が出る・選ぶまで戦闘が止まる・選ぶと進む・自動破棄ONでも出る）'}`);out.push(hOut);
  const c=testChart();ok=ok&&!c.err.length;out.push(`(e) 弱点表の表示 ${c.n}マス：${c.err.length?'NG\n'+c.err.join('\n'):'OK（すべて相性計算と一致）'}`);
  document.title=(ok?'✅ TEST OK':'❌ TEST NG')+'｜無限迷宮ドリル';console.log(document.title+'\n'+out.join('\n'));window.TEST_RESULT={ok,out};
@@ -636,7 +639,7 @@ function dexView(){let h='';for(let n=1;n<=DEX_SIZE;n++){const b=MONSTERS.find(m
 const MARK=k=>k>1?'◎':k<1?'△':'・',kTxt=k=>'×'+(Number.isInteger(k)?k.toFixed(1):k);
 function chartHTML(){const L=Object.keys(STRONG);return`<table class="tc"><thead><tr><th class="cn">攻撃↓<br>相手→</th>${L.map(d=>`<th scope="col">${chip(d)}</th>`).join('')}</tr></thead><tbody>${L.map(a=>`<tr><th scope="row">${chip(a)}</th>${L.map(d=>{const k=affinity(a,d);return`<td class="${k>1?'up':k<1?'dn':''}" aria-label="${a}から${d}へ ${kTxt(k)}">${MARK(k)}</td>`}).join('')}</tr>`).join('')}</tbody></table>`}
 function chartView(){openU(`<h3>弱点表</h3><p class="note">たて：攻撃する側　よこ：相手</p>${chartHTML()}<ul class="lg"><li><b class="val">${MARK(CFG.affUp)}</b>＝ ダメージ ${kTxt(CFG.affUp)}「こうか ばつぐん！」</li><li><b>${MARK(CFG.affDown)}</b>＝ ${kTxt(CFG.affDown)}「いまひとつ」</li><li><b>${MARK(1)}</b>＝ ${kTxt(1)}</li></ul><p class="note">敵の攻撃にも 同じ表が 効きます</p>`)}
-function confView(sure){const wrong=ACTIVE.filter(t=>(S.drill[t.id]||{}).rev>0);openU(`<h3>設定</h3><p>ドリルの コース</p><div class="seg">${Object.keys(COURSE).map(c=>`<button data-act="course" data-id="${c}" class="${S.course===c?'on':''}">${c} ${COURSE[c]}</button>`).join('')}</div><p class="note">A：小1〜2　B：小3〜4　C：小5〜6<br>いつでも 変えられます（つぎの問題から）</p><p class="note">ふくしゅう中：${wrong.length?wrong.map(t=>t.name).join('、'):'なし'}</p><p style="margin-top:14px">装備の せいり</p><button class="tgl" role="switch" aria-checked="${S.autoDrop}" data-act="auto"><span>完全下位互換は 自動で 捨てる</span><b>${S.autoDrop?'ON':'OFF'}</b></button><p class="note">仲間全員（控えも）が 同じ能力で 同じか もっと強い装備を つけている時だけ 捨てます。【】の付いた装備や 特別な装備は 捨てません</p>${sure?'<p class="m">仲間も 装備も すべて 消えます。もとに もどせません</p><button class="big d" data-act="reset2">すべて 消して はじめから</button>':'<button class="big d" data-act="reset">データをリセット</button>'}`)}
+function confView(sure){const wrong=ACTIVE.filter(t=>(S.drill[t.id]||{}).rev>0);openU(`<h3>設定</h3><p>ドリルの コース</p><div class="seg">${Object.keys(COURSE).map(c=>`<button data-act="course" data-id="${c}" class="${S.course===c?'on':''}">${c} ${COURSE[c]}</button>`).join('')}</div><p class="note">A：小1〜2　B：小3〜4　C：小5〜6<br>いつでも 変えられます（つぎの問題から）</p><p class="note">ふくしゅう中：${wrong.length?wrong.map(t=>t.name).join('、'):'なし'}</p><p style="margin-top:14px">装備の せいり</p><button class="tgl" role="switch" aria-checked="${S.autoDrop}" data-act="auto"><span>完全下位互換は 自動で 捨てる</span><b>${S.autoDrop?'ON':'OFF'}</b></button><p class="note">パーティーの3人とも、同じ能力で 同じか もっと強い装備を つけている時だけ 捨てます（控えの子は 見ません）。【】の付いた装備や 特別な装備は 捨てません</p>${sure?'<p class="m">仲間も 装備も すべて 消えます。もとに もどせません</p><button class="big d" data-act="reset2">すべて 消して はじめから</button>':'<button class="big d" data-act="reset">データをリセット</button>'}`)}
 function itemView(id){const i=item(S,id);if(!i)return closeU();const o=owner(S,id);openU(`<h3>${itemTxt(i)}</h3><p class="val">${valTxt(i)}</p>${tags(i).map(t=>`<p>【${t}】${ABIL[t]}</p>`).join('')}<p class="note">${o?M[o.sp].name+'が 装備中':'だれも 装備していません'}</p>${team(S).filter(m=>m!==o).map(m=>`<button class="pick" data-act="wear" data-id="${id}" data-m="${m.uid}">${art(m.sp)}<span><b>${M[m.sp].name}に つける</b><small>いま：${item(S,m.eq[i.slot])?itemTxt(item(S,m.eq[i.slot])):'なし'}</small>${diffTxt(m,i)}</span></button>`).join('')}${o?`<button class="big s" data-act="off" data-id="${id}">はずす</button>`:`<button class="big d" data-act="junk" data-id="${id}">捨てる</button>`}`)}
 const ACT={
  pause(){paused=!paused;render()},speed(){S.speed=CFG.speeds[(CFG.speeds.indexOf(S.speed)+1)%CFG.speeds.length];save();render()},
