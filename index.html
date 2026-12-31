@@ -123,6 +123,8 @@ h2{font-size:16px;margin:4px 2px 6px}
 @keyframes deal{0%{opacity:0;transform:translateY(46px) rotateX(70deg)}}
 .won{font-size:22px;font-weight:900;color:var(--gold)}
 .heal{color:var(--good)!important}
+.tgl{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:50px;margin:8px 0;padding:6px 8px 6px 14px;border-radius:10px;background:var(--panel2);font-weight:700;font-size:14.5px;text-align:left}
+.tgl b{min-width:56px;padding:5px 0;border-radius:8px;text-align:center;background:var(--bg);color:var(--sub)}.tgl[aria-checked=true] b{background:var(--gold);color:#2b2300}
 .seg{display:flex;gap:6px;margin:8px 0}.seg button{flex:1;min-height:50px;background:var(--panel2);border-radius:10px;font-weight:700;font-size:14px}.seg .on{background:var(--gold);color:#2b2300}
 pre{white-space:pre-wrap;text-align:left;font-size:13px}
 @media (prefers-reduced-motion:reduce){.lungeR,.lungeL,.shake,.shakeX,.evoart,.glow,.p3{animation:none}.flash{display:none}}
@@ -301,7 +303,7 @@ function record(S,id,ok){const d=S.drill[id]||(S.drill[id]={ok:0,ng:0,rev:0});if
    4. ゲーム本体（画面に触らない。画面とテストが同じ関数を使う）
    S.queue ＝ 進行を止めて人が判断する出来事の待ち行列（保存されるので閉じても続きから）
    ===================================================================== */
-function newState(){const S={v:1,mons:[],party:[],items:[],nid:1,floor:1,best:1,deaths:0,bossKills:0,dex:{},drill:{},course:'A',speed:1,battle:null,buff:null,queue:[]};
+function newState(){const S={v:1,mons:[],party:[],items:[],nid:1,floor:1,best:1,deaths:0,bossKills:0,dex:{},drill:{},course:'A',speed:1,autoDrop:false,battle:null,buff:null,queue:[]};
  STARTERS.forEach(sp=>S.party.push(addMon(S,sp,1).uid));return S}
 function addMon(S,sp,lv){const m={uid:S.nid++,sp,lv,xp:0,hp:0,eq:{w:null,a:null}};m.hp=stats(S,m).hp;S.mons.push(m);S.dex[sp]=1;return m}
 const mon=(S,uid)=>S.mons.find(m=>m.uid===uid),item=(S,id)=>S.items.find(i=>i.id===id),team=S=>S.party.map(u=>mon(S,u));
@@ -391,6 +393,12 @@ function win(S){const B=S.battle,f=S.floor,ev=[];let xp=CFG.xpGain(f)*(B.boss?CF
  if(B.boss){S.bossKills++;S.queue.unshift({k:'clear',f})}
  S.battle=null;S.floor++;S.best=Math.max(S.best,S.floor);return ev}
 const joinLv=S=>Math.max(1,Math.round(team(S).reduce((s,m)=>s+m.lv,0)/3)-1);
+/* 完全下位互換の自動破棄（設定が ON の時だけ、敵のドロップにだけ使う。3択の候補には使わない） */
+const isSpecial=i=>i.name.includes('【')||(i.slot==='w')!==(i.st==='atk');/* 印付き、または 左手の剣など枠と能力の組み合わせが特別なもの */
+const power=i=>({[i.st]:itemVal(i)});/* 能力値の一覧（+n 込み）。能力が複数の装備を足す時は、ここで全部返す */
+function isObsolete(S,it){if(isSpecial(it))return false;const need=Object.entries(power(it));
+ return S.mons.every(m=>{const now=item(S,m.eq[it.slot]);if(!now)return false;const have=power(now);return need.every(([k,v])=>(have[k]||0)>=v)})}
+const autoDiscard=(S,it)=>S.autoDrop&&isObsolete(S,it);
 function takeDrop(S,it,m){if(m){S.items.push(it);equip(S,m,it.id)}S.queue.shift()}
 function takeJoin(S,sp,yes){if(yes)addMon(S,sp,joinLv(S));S.queue.shift()}
 function gateTypes(S){const a=courseType(S),b=courseType(S,[a]);return[a,b,reviewType(S)]}
@@ -463,8 +471,28 @@ function testPicks(){/* 候補の条件と、13種の効果 */
  S=base();team(S)[0].hp=1;give(S,team(S)[0],'きゅうしゅう');fight(S,'pikamushi');e=act(S);is('きゅうしゅう',e.heal===Math.round(e.dmg*.15)&&team(S)[0].hp===1+e.heal);
  S=base();const w0=stats(S,team(S)[0]).atk;const l=PICKS.find(p=>p.id==='leftSword').make(R,10);applyPick(S,l,S.party[0]);is('左手の剣',stats(S,team(S)[0]).atk===w0+itemVal(l.it));
  return{N,err:[...new Set(err)]}}
+function autoCase(){/* 依頼の実例：全員の ぶき が +32・+36・+33（1人は +n 強化込み）、控えは +40。ドロップは +7 */
+ const S=newState();addMon(S,'koroishi',1);[32,36,30.6,40].forEach((v,i)=>{const it={id:S.nid++,slot:'w',st:'atk',base:v,plus:i===2?1:0,f:9,name:'今の剣'+i};S.items.push(it);equip(S,S.mons[i],it.id)});return S}
+const autoItem=(o={})=>({id:9999,slot:'w',st:'atk',base:7,plus:0,f:1,name:'みならいの双爪',...o});
+function testAuto(){const err=[],is=(n,got,want)=>{if(got!==want)err.push(n)},t=(o,f)=>{const S=autoCase();S.autoDrop=true;if(f)f(S);return autoDiscard(S,autoItem(o))};
+ is('全員が上位互換なら破棄',t(),true);is('同じ値も破棄',t({base:32}),true);is('1人の値を超える',t({base:33}),false);
+ is('+n 込みで比べる',itemVal(autoCase().items[2]),33);is('+n 強化が無ければ残す',t({base:32},S=>S.items[2].plus=0),false);
+ is('(a) パーティーに空き',t({},S=>S.mons[1].eq.w=null),false);is('(a) 控えに空き',t({},S=>S.mons[3].eq.w=null),false);
+ is('(b) 印付き',t({name:'みならいの双爪【みず】'}),false);is('(c) 左手の剣',t({slot:'a',name:'左手の剣'},S=>S.mons.forEach(m=>{const i={id:S.nid++,slot:'a',st:'atk',base:99,plus:0,f:1,name:'左手の剣'};S.items.push(i);m.eq.a=i.id})),false);is('(c) ぶき枠の盾',t({st:'def',name:'大盾'}),false);
+ const acc=st=>S=>S.mons.forEach(m=>{const i={id:S.nid++,slot:'a',st,base:99,plus:0,f:1,name:'かざり'};S.items.push(i);m.eq.a=i.id});
+ is('アクセサリ 同じ能力',t({slot:'a',st:'hp'},acc('hp')),true);is('アクセサリ ちがう能力',t({slot:'a',st:'hp'},acc('def')),false);
+ is('OFF',t({},S=>S.autoDrop=false),false);is('既定はOFF',newState().autoDrop,false);return err}
+async function testAutoScreen(){/* 本物のドロップ処理で、ONなら画面なし＋ログ1行、OFFなら従来の画面 */
+ const err=[],is=(n,c)=>{if(!c)err.push(n)},L=$('sys');locked=true;
+ for(const on of [true,false]){S=autoCase();S.autoDrop=on;S.queue=[{k:'drop',it:autoItem()}];render();$('log').innerHTML='';const n=S.items.length,p=HANDLE.drop(S.queue[0]);await sleep(150);
+  const open=L.classList.contains('on'),logs=[...$('log').children].map(x=>x.textContent);
+  if(on)is('ON：画面が出た/ログが違う '+logs,!open&&!S.queue.length&&logs.length===1&&logs[0]==='みならいの双爪（攻撃+7）は 弱いので 捨てた');
+  else{is('OFF：画面が出ない',open&&L.querySelectorAll('.pick').length===3&&S.queue.length===1);const b=L.querySelector('[data-v="0"]');if(b)b.click()}
+  await Promise.race([p,sleep(1500)]);is('持ち物が変わった',S.items.length===n&&!S.queue.length)}
+ return err}
 async function testPickScreen(){/* 本物の画面と進行ループで、3つ出ること・選ぶまで止まることを見る（保存はしない） */
  const err=[],is=(n,c)=>{if(!c)err.push(n)},L=$('sys');locked=true;S=newState();S.speed=8;S.floor=10;S.items.push(makeItem(S,5));spawn(S);S.battle.hp=1;S.battle.def=0;S.mons.forEach(m=>{m.lv=30;m.sp='kagebon';m.hp=stats(S,m).hp});
+ S.autoDrop=true;for(const m of S.mons)for(const [slot,st] of [['w','atk'],['a','hp']]){const i={id:S.nid++,slot,st,base:9999,plus:0,f:1,name:'最強'};S.items.push(i);equip(S,m,i.id)}/* 自動破棄ON・全員が最強装備でも3択は出る */
  render();main();const until=async(f,ms)=>{for(let t=0;t<ms;t+=50){if(f())return true;await sleep(50)}return false};
  is('3択が出ない',await until(()=>L.querySelectorAll('.p3').length===3,6000));if(err.length)return err;
  const snap=()=>JSON.stringify(S),a=snap();is('選ぶ前に決定できる',L.querySelector('#pGo').disabled);await sleep(1600);is('選ぶ前に進んだ',a===snap()&&S.queue[0].k==='clear'&&!S.battle&&L.querySelectorAll('.p3').length===3);
@@ -478,7 +506,8 @@ async function runTests(){const out=[];let ok=true;
  const f=testAffinity();ok=ok&&!f.err.length;out.push(`(c) 属性相性 49通り（×1.5が${f.n[1.5]}・×0.75が${f.n[.75]}・×1が${f.n[1]}）味方と敵の両方：${f.err.length?'NG\n'+f.err.join('\n'):'OK'}`);
  try{const b=testBalance(),g=b.deaths>=3&&b.deaths<=6;ok=ok&&g;out.push(`(d) 難しさ ${b.runs}回試行：${g?'OK':'NG'}\n　最初の階層主撃破まで 死亡の中央値 ${b.deaths}回（3〜6回に入ったのは ${b.inRange}/${b.runs}）／撃破時の平均Lv 中央値 ${b.lv}`)}catch(e){ok=false;out.push('(d) NG エラー: '+e.message)}
  const k=testPicks();ok=ok&&!k.err.length;out.push(`(f) 3択の候補 ${k.N}回：${k.err.length?'NG\n'+k.err.join('\n'):`OK（毎回3つ・種類はすべて別・数値だけは最大1つ）\n　候補 ${PICKS.length}種（うち数値だけ ${PICKS.filter(c=>c.num).length}種）の効果と、保存の形が変わらないことも確認`}`);
- let g;try{g=await testPickScreen()}catch(e){g=['エラー: '+e.message]}ok=ok&&!g.length;out.push(`(g) 3択の画面：${g.length?'NG\n'+g.join('\n'):'OK（階層主撃破で3択が出る・選ぶまで戦闘が止まる・選ぶと進む）'}`);
+ let h=testAuto();try{h=h.concat(await testAutoScreen())}catch(e){h.push('エラー: '+e.message)}ok=ok&&!h.length;const hOut=`(h) 自動破棄：${h.length?'NG\n'+h.join('\n'):'OK（全員が上位互換なら破棄／空き枠・印付き・特殊な種類は破棄しない／OFFなら従来の画面）'}`;
+ let g;try{g=await testPickScreen()}catch(e){g=['エラー: '+e.message]}ok=ok&&!g.length;out.push(`(g) 3択の画面：${g.length?'NG\n'+g.join('\n'):'OK（階層主撃破で3択が出る・選ぶまで戦闘が止まる・選ぶと進む・自動破棄ONでも出る）'}`);out.push(hOut);
  const c=testChart();ok=ok&&!c.err.length;out.push(`(e) 弱点表の表示 ${c.n}マス：${c.err.length?'NG\n'+c.err.join('\n'):'OK（すべて相性計算と一致）'}`);
  document.title=(ok?'✅ TEST OK':'❌ TEST NG')+'｜無限迷宮ドリル';console.log(document.title+'\n'+out.join('\n'));window.TEST_RESULT={ok,out};
  document.getElementById('app').innerHTML=`<h1 style="font-size:22px">${ok?'テスト OK':'テスト NG'}</h1><pre></pre>`;document.querySelector('pre').textContent=out.join('\n\n')}
@@ -489,7 +518,7 @@ let S,paused=false,locked=false,sigP='',sigF='',sigG='';
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const chip=l=>`<span class="chip" style="background:${LINE_COLOR[l]||'#ccc'}">${l}</span>`;
 function save(){if(locked)return;try{localStorage.setItem(CFG.saveKey,JSON.stringify(S))}catch(e){}}
-function load(){try{const s=JSON.parse(localStorage.getItem(CFG.saveKey));if(s&&s.v===1&&s.party.length===3&&s.mons.every(m=>M[m.sp])){if(!CFG.speeds.includes(s.speed))s.speed=1;return s}}catch(e){}return newState()}
+function load(){try{const s=JSON.parse(localStorage.getItem(CFG.saveKey));if(s&&s.v===1&&s.party.length===3&&s.mons.every(m=>M[m.sp])){if(!CFG.speeds.includes(s.speed))s.speed=1;s.autoDrop=s.autoDrop===true;/* v1.3までのセーブには無い設定 */return s}}catch(e){}return newState()}
 const hold=()=>paused||$('usr').classList.contains('on');
 async function gate(){while(hold())await sleep(60)}
 async function wait(ms){await sleep(ms/S.speed);await gate()}
@@ -567,7 +596,8 @@ const KIND={'弱点':'#ff9d6b','装備枠':'#8fc7ff','役割':'#8fe0a4','ドリ�
 const swapBtn='<button class="big s" data-act="swap">パーティーを入れ替える</button>';
 const pickItem=title=>modal(`${title}${S.items.slice().sort((a,b)=>!!owner(S,b.id)-!!owner(S,a.id)).map(i=>{const o=owner(S,i.id),n={...i,plus:i.plus+1};return`<button class="pick" data-v="${i.id}"><span><b>${itemTxt(i)}</b><small>${o?M[o.sp].name:'もちもの'}　${valTxt(i)} → <span class="p">${valTxt(n)}</span></small></span></button>`}).join('')}${swapBtn}`);
 const HANDLE={
- async drop(q){log(`${q.it.name}を 見つけた！`,'hi');const v=await modal(`<h3>装備を 見つけた！</h3><p><b>${q.it.name}</b>　<span class="val">${valTxt(q.it)}</span></p><p class="note">だれに つける？</p>${team(S).map(m=>{const o=item(S,m.eq[q.it.slot]);return`<button class="pick" data-v="${m.uid}">${art(m.sp)}<span><b>${M[m.sp].name}</b><small>いま：${o?itemTxt(o)+' '+valTxt(o):'なし'}</small>${diffTxt(m,q.it)}</span></button>`}).join('')}<button class="big s" data-v="0">捨てる</button>`);
+ async drop(q){if(autoDiscard(S,q.it)){takeDrop(S,q.it,null);log(`${q.it.name}（${valTxt(q.it)}）は 弱いので 捨てた`);return}
+  log(`${q.it.name}を 見つけた！`,'hi');const v=await modal(`<h3>装備を 見つけた！</h3><p><b>${q.it.name}</b>　<span class="val">${valTxt(q.it)}</span></p><p class="note">だれに つける？</p>${team(S).map(m=>{const o=item(S,m.eq[q.it.slot]);return`<button class="pick" data-v="${m.uid}">${art(m.sp)}<span><b>${M[m.sp].name}</b><small>いま：${o?itemTxt(o)+' '+valTxt(o):'なし'}</small>${diffTxt(m,q.it)}</span></button>`}).join('')}<button class="big s" data-v="0">捨てる</button>`);
   const m=mon(S,+v);takeDrop(S,q.it,m);log(m?`${M[m.sp].name}が ${q.it.name}を 装備した`:`${q.it.name}を 捨てた`)},
  async join(q){const n=M[q.sp].name,v=await modal(`<h3>${n}が 仲間に なりたそう！</h3><div style="height:110px">${art(q.sp).replace('class="art"','class="art" style="height:100%"')}</div><p class="note">仲間にすると 控えに入り、図鑑に のります</p><button class="big" data-v="1">仲間にする</button><button class="big s" data-v="0">見送る</button>`);
   takeJoin(S,q.sp,v==='1');log(v==='1'?`${n}が 仲間になった！（控え・図鑑に登録）`:`${n}は 帰っていった`,'hi')},
@@ -606,13 +636,13 @@ function dexView(){let h='';for(let n=1;n<=DEX_SIZE;n++){const b=MONSTERS.find(m
 const MARK=k=>k>1?'◎':k<1?'△':'・',kTxt=k=>'×'+(Number.isInteger(k)?k.toFixed(1):k);
 function chartHTML(){const L=Object.keys(STRONG);return`<table class="tc"><thead><tr><th class="cn">攻撃↓<br>相手→</th>${L.map(d=>`<th scope="col">${chip(d)}</th>`).join('')}</tr></thead><tbody>${L.map(a=>`<tr><th scope="row">${chip(a)}</th>${L.map(d=>{const k=affinity(a,d);return`<td class="${k>1?'up':k<1?'dn':''}" aria-label="${a}から${d}へ ${kTxt(k)}">${MARK(k)}</td>`}).join('')}</tr>`).join('')}</tbody></table>`}
 function chartView(){openU(`<h3>弱点表</h3><p class="note">たて：攻撃する側　よこ：相手</p>${chartHTML()}<ul class="lg"><li><b class="val">${MARK(CFG.affUp)}</b>＝ ダメージ ${kTxt(CFG.affUp)}「こうか ばつぐん！」</li><li><b>${MARK(CFG.affDown)}</b>＝ ${kTxt(CFG.affDown)}「いまひとつ」</li><li><b>${MARK(1)}</b>＝ ${kTxt(1)}</li></ul><p class="note">敵の攻撃にも 同じ表が 効きます</p>`)}
-function confView(sure){const wrong=ACTIVE.filter(t=>(S.drill[t.id]||{}).rev>0);openU(`<h3>設定</h3><p>ドリルの コース</p><div class="seg">${Object.keys(COURSE).map(c=>`<button data-act="course" data-id="${c}" class="${S.course===c?'on':''}">${c} ${COURSE[c]}</button>`).join('')}</div><p class="note">A：小1〜2　B：小3〜4　C：小5〜6<br>いつでも 変えられます（つぎの問題から）</p><p class="note">ふくしゅう中：${wrong.length?wrong.map(t=>t.name).join('、'):'なし'}</p>${sure?'<p class="m">仲間も 装備も すべて 消えます。もとに もどせません</p><button class="big d" data-act="reset2">すべて 消して はじめから</button>':'<button class="big d" data-act="reset">データをリセット</button>'}`)}
+function confView(sure){const wrong=ACTIVE.filter(t=>(S.drill[t.id]||{}).rev>0);openU(`<h3>設定</h3><p>ドリルの コース</p><div class="seg">${Object.keys(COURSE).map(c=>`<button data-act="course" data-id="${c}" class="${S.course===c?'on':''}">${c} ${COURSE[c]}</button>`).join('')}</div><p class="note">A：小1〜2　B：小3〜4　C：小5〜6<br>いつでも 変えられます（つぎの問題から）</p><p class="note">ふくしゅう中：${wrong.length?wrong.map(t=>t.name).join('、'):'なし'}</p><p style="margin-top:14px">装備の せいり</p><button class="tgl" role="switch" aria-checked="${S.autoDrop}" data-act="auto"><span>完全下位互換は 自動で 捨てる</span><b>${S.autoDrop?'ON':'OFF'}</b></button><p class="note">仲間全員（控えも）が 同じ能力で 同じか もっと強い装備を つけている時だけ 捨てます。【】の付いた装備や 特別な装備は 捨てません</p>${sure?'<p class="m">仲間も 装備も すべて 消えます。もとに もどせません</p><button class="big d" data-act="reset2">すべて 消して はじめから</button>':'<button class="big d" data-act="reset">データをリセット</button>'}`)}
 function itemView(id){const i=item(S,id);if(!i)return closeU();const o=owner(S,id);openU(`<h3>${itemTxt(i)}</h3><p class="val">${valTxt(i)}</p>${tags(i).map(t=>`<p>【${t}】${ABIL[t]}</p>`).join('')}<p class="note">${o?M[o.sp].name+'が 装備中':'だれも 装備していません'}</p>${team(S).filter(m=>m!==o).map(m=>`<button class="pick" data-act="wear" data-id="${id}" data-m="${m.uid}">${art(m.sp)}<span><b>${M[m.sp].name}に つける</b><small>いま：${item(S,m.eq[i.slot])?itemTxt(item(S,m.eq[i.slot])):'なし'}</small>${diffTxt(m,i)}</span></button>`).join('')}${o?`<button class="big s" data-act="off" data-id="${id}">はずす</button>`:`<button class="big d" data-act="junk" data-id="${id}">捨てる</button>`}`)}
 const ACT={
  pause(){paused=!paused;render()},speed(){S.speed=CFG.speeds[(CFG.speeds.indexOf(S.speed)+1)%CFG.speeds.length];save();render()},
  swap(){if(paused||$('sys').classList.contains('on')){selA=selB=null;swapView()}},
  sa(d){selA=+d.id;trySwap()},sb(d){selB=+d.id;trySwap()},dex:dexView,chart:chartView,conf(){confView()},close:closeU,
- course(d){S.course=d.id;save();confView()},reset(){confView(true)},reset2(){locked=true;localStorage.removeItem(CFG.saveKey);location.reload()},
+ course(d){S.course=d.id;save();confView()},auto(){S.autoDrop=!S.autoDrop;save();confView()},reset(){confView(true)},reset2(){locked=true;localStorage.removeItem(CFG.saveKey);location.reload()},
  item(d){itemView(+d.id)},wear(d){equip(S,mon(S,+d.m),+d.id);save();render();closeU()},off(d){unequip(S,+d.id);save();render();closeU()},
  junk(d){S.items=S.items.filter(i=>i.id!==+d.id);save();render();closeU()}};
 if(new URLSearchParams(location.search).get('test')==='1')runTests();
